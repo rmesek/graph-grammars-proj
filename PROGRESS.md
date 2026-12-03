@@ -46,6 +46,12 @@ każdy pisze wyłącznie we własnej sekcji (brak konfliktów przy merge'u).
 
 ## #4 P2
 
+- 2026-11-27 — `P2` (slajd 22): LHS `pattern(2, [((0, 3), (1, 3))])`, predykat
+  `BR6==1 ∧ BR1..3==0 ∧ RE1==1`, RHS `BR1=1` u sąsiada (`R` bez zmian). `tests/test_p2.py`
+  wg DoD na siatkach z `mesh.from_triangles(..., refinement)`: para trójkątów, złe atrybuty,
+  brak krawędzi bond–bond, propagacja łańcuchem do brzegu w większym grafie, brak dopasowania
+  w `mesh.square(2)`; rysunki przed/po (`--viz`). Kontrakt P2 zielony.
+
 ## #5 P3
 
 - 2026-11-27 — implementacja `P3(Production)` (`src/nvb/productions/p3.py`: dopasowanie dwóch
