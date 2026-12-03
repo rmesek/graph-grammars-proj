@@ -2,6 +2,8 @@
 of Done".
 """
 
+from collections.abc import Sized
+
 import networkx as nx
 import pytest
 from matplotlib.axes import Axes
@@ -159,7 +161,8 @@ def test_drawing_shows_broken_refinement_edge(viz_save):
     (line,) = dashed(ax)
     assert to_hex(line.get_color()) == to_hex("tab:red")  # the RE side is the dashed one
     assert len(ax.lines) == 3 * len(cg.triangles(g)) + g.number_of_edges()  # sides + edges
-    assert len(ax.collections[0].get_offsets()) == g.number_of_nodes()  # all T + bond nodes
+    offsets = ax.collections[0].get_offsets()
+    assert isinstance(offsets, Sized) and len(offsets) == g.number_of_nodes()  # all T + bond nodes
     assert len(ax.texts) == len(cg.triangles(g))  # T labels
     assert [to_hex(p.get_facecolor()) for p in ax.patches].count(viz.FILL[1]) == 1  # R=1
 
