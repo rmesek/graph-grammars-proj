@@ -53,6 +53,11 @@ każdy pisze wyłącznie we własnej sekcji (brak konfliktów przy merge'u).
 
 ## #6 P4
 
+- 2026-12-03 — `P4(Production)` (`src/nvb/productions/p4.py`: `pattern(1)`, predykat
+  `BR1==B1==RE1==1`, bisekcja przez `graph.bisect` po indeksie hosta, dziedziczenie `B`/`BR` i
+  przepięcie osadzenia przez `graph.rewire`, połączenie nowego boku wewnętrznego i usunięcie
+  rodzica), testy `tests/test_p4.py` wg DoD z wizualizacją oraz zielony `tests/test_contract.py`.
+
 ## #7 Aplikacja (RefineTriangle)
 
 ## #8 Notebook
