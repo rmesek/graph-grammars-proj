@@ -155,9 +155,6 @@ def test_separate_triangles_do_not_match():
     assert not list(P2().matches(g))
 
 
-
-
-
 def test_in_bigger_graph_changes_only_neighbour(viz_save):
     g = fan()
     expected = propagated(g, 1)
@@ -196,7 +193,8 @@ def test_compatibly_divisible_square_never_matches(t):
     assert nx.utils.graphs_equal(g, before)
 
 
-# drawing and registration 
+# drawing and registration
+
 
 def test_drawing_shows_propagated_mark(viz_save):
     g = pair()
