@@ -159,6 +159,7 @@ def test_applies_only_where_expected(state, name):
 @pytest.mark.parametrize(("state", "anchors"), [("shared", (7, 1)), ("propagate", (0, 1))])
 def test_two_triangle_production_applies_from_either_triangle(state, anchors):
     build, name = STATES[state]
+    assert name is not None
     p = production(name)
     for t in anchors:
         assert p.apply(build(), at=t), f"{name} must apply with at=T{t} (control anchors it)"
@@ -174,6 +175,7 @@ def test_marking_sets_br_only_on_refinement_edge(state, t):
     ``R`` of T{t} is left to the author: no later stage reads it.
     """
     build, name = STATES[state]
+    assert name is not None
     p = production(name)
     g = build()
     expected = g.copy()

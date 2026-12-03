@@ -20,6 +20,7 @@ uv run nvb apply P0 --at 3                     # stosuje produkcje w T3 -> out/a
 uv run pytest --viz                            # testy + rysunki przed/po w out/tests/ (pominięte = brakujące P1–P4)
 uv run ruff format .
 uv run ruff check --fix .
+uv run ty check
 ```
 
 ## Wymagania
@@ -69,7 +70,8 @@ produkcji.
 
 Trójkąt to węzeł `T` (`R`, `P1..P3`) z trzema węzłami-bondami (`RE`, `B`, `BR`) w `networkx`;
 bond `i` to bok naprzeciw `Pi`, wspólny bok to krawędź bond–bond. Rysunek: wypełnienie = `R`,
-czerwony bok = `RE`, przerywany = `BR`, gruby = `B`. Siatki powyżej 64 trójkątów rysowane są
+czerwony bok = `RE`, przerywany = `BR`, gruby = `B` (legenda pod rysunkiem, lekkie osie
+współrzędnych, numer `Tn` przy szczycie trójkąta). Siatki powyżej 64 trójkątów rysowane są
 bez cp-grafu (etykiet, bondów, krawędzi), jak na slajdzie 27; `--graph/--no-graph` wymusza tryb.
 
 ### Jak napisać produkcję (`Production`)
@@ -97,6 +99,7 @@ Test CLI (`nvb apply`) nie jest wymagany dla P2–P4 (do uruchomienia z CLI potr
    ```bash
    uv run ruff format .
    uv run ruff check --fix .
+   uv run ty check
    uv run pytest
    ```
 3. Wypchnij gałąź (`git push -u origin <nr>-<opis>`) i otwórz PR na GitHubie (w przeglądarce

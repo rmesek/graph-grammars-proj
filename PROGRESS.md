@@ -24,6 +24,12 @@ każdy pisze wyłącznie we własnej sekcji (brak konfliktów przy merge'u).
   komentarz w `tests/test_contract.py`).
 - 2026-11-20 — przywrócenie zwięzłego opisu instalacji `Wymagany uv.` w `README.md` (cofnięcie
   nadmiarowego dopisku o Pythonie 3.13 z PR #14, wcześniej usuniętego w PR #10).
+- 2026-11-27 — czytelniejszy rysunek `nvb.viz`: legenda pod rysunkiem pogrupowana jak na
+  slajdach 17–18 (struktura grafu, element, krawędź), numer `Tn` przy szczycie trójkąta, lekkie
+  osie współrzędnych z siatką.
+- 2026-12-03 — dodanie typecheckera `ty` do `pyproject.toml` (grupa `dev`) i CI (`lint`) oraz
+  doprecyzowanie typów (`Match` z przeciążonym `__getitem__` w `base.py`, zawężenie typów w
+  `test_contract.py`, `test_p1.py` i `test_p4.py`).
 
 ## #2 P0
 
@@ -32,6 +38,11 @@ każdy pisze wyłącznie we własnej sekcji (brak konfliktów przy merge'u).
   P1–P4: oczekiwany graf budowany ręcznie i porównanie `nx.utils.graphs_equal`.
 
 ## #3 P1
+
+- 2026-11-27 — `P1`: `R==1` ∧ `BR1..3==0` ∧ `RE1==1` → `BR1=1` na krawędzi
+  refinacji (bond 1 wzorca = bond hosta z `RE=1`, dowolny `index`), `R` bez zmian;
+  `tests/test_p1.py` wg DoD (złe atrybuty, brak bondu, większy graf `square(2)`, brak
+  ponownego zastosowania, rysunek z przerywaną krawędzią RE, CLI `apply P0 P1`).
 
 ## #4 P2
 
@@ -43,7 +54,18 @@ każdy pisze wyłącznie we własnej sekcji (brak konfliktów przy merge'u).
 
 ## #5 P3
 
+- 2026-11-27 — implementacja `P3(Production)` (`src/nvb/productions/p3.py`: dopasowanie dwóch
+  trójkątów ze wspólną krawędzią refinacji, predykat `BR6==RE6==1 ∧ BR1..3==0 ∧ RE1==1`, bisekcja
+  przez `graph.bisect`, przepięcie otoczenia przez `graph.rewire` i parowanie połówek wspólnej
+  krawędzi po współrzędnych), testy jednostkowe z wizualizacją w `tests/test_p3.py` oraz zielony
+  `tests/test_contract.py`.
+
 ## #6 P4
+
+- 2026-12-03 — `P4(Production)` (`src/nvb/productions/p4.py`: `pattern(1)`, predykat
+  `BR1==B1==RE1==1`, bisekcja przez `graph.bisect` po indeksie hosta, dziedziczenie `B`/`BR` i
+  przepięcie osadzenia przez `graph.rewire`, połączenie nowego boku wewnętrznego i usunięcie
+  rodzica), testy `tests/test_p4.py` wg DoD z wizualizacją oraz zielony `tests/test_contract.py`.
 
 ## #7 Aplikacja (RefineTriangle)
 

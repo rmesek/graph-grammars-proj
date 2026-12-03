@@ -8,11 +8,12 @@ Spec: README "Wymagania" + `docs/NewestVertex.pdf` (theory: `docs/Lab_CP_grafyS.
 ```bash
 uv sync
 uv run ruff format . && uv run ruff check --fix .
+uv run ty check
 uv run pytest            # add --viz to write before/after PNGs to out/tests/
 uv run nvb --help        # draw | list | apply
 ```
 
-All three (format, lint, tests) must pass before a commit; CI runs the same.
+All four (format, lint, type check, tests) must pass before a commit; CI runs the same.
 
 ## Architecture
 
