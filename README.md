@@ -20,6 +20,7 @@ uv run nvb apply P0 --at 3                     # stosuje produkcje w T3 -> out/a
 uv run pytest --viz                            # testy + rysunki przed/po w out/tests/ (pominięte = brakujące P1–P4)
 uv run ruff format .
 uv run ruff check --fix .
+uv run ty check
 ```
 
 ## Wymagania
@@ -98,6 +99,7 @@ Test CLI (`nvb apply`) nie jest wymagany dla P2–P4 (do uruchomienia z CLI potr
    ```bash
    uv run ruff format .
    uv run ruff check --fix .
+   uv run ty check
    uv run pytest
    ```
 3. Wypchnij gałąź (`git push -u origin <nr>-<opis>`) i otwórz PR na GitHubie (w przeglądarce

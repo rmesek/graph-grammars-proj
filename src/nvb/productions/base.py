@@ -8,14 +8,24 @@ for geometry (e.g. ``bisect``) always read the host bond's ``g.nodes[bond]["inde
 
 from abc import ABC, abstractmethod
 from collections.abc import Hashable, Iterator, Sequence
-from typing import ClassVar
+from typing import ClassVar, overload
 
 import networkx as nx
 from networkx.algorithms.isomorphism import GraphMatcher
 
-from nvb.graph import BOND, INDICES, T
+from nvb.graph import BOND, INDICES, Bond, T
 
-type Match = dict[Hashable, Hashable]
+
+class Match(dict[int | Bond, int | Bond]):
+    """Mapping from LHS pattern nodes (triangle ``k`` or bond ``(k, i)``) to host nodes."""
+
+    @overload
+    def __getitem__(self, key: int, /) -> int: ...
+    @overload
+    def __getitem__(self, key: Bond, /) -> Bond: ...
+    def __getitem__(self, key: int | Bond, /) -> int | Bond:
+        return super().__getitem__(key)
+
 
 # T -> bond -> bond -> T -> bond: everything a two-triangle pattern can touch.
 _RADIUS = 4
@@ -52,7 +62,7 @@ class Production(ABC):
         host = g if at is None else g.subgraph(nx.ego_graph(g, at, radius=_RADIUS))
         gm = GraphMatcher(host, self.lhs, node_match=lambda h, p: h["label"] == p["label"])
         for host_to_lhs in gm.subgraph_monomorphisms_iter():
-            m = {p: h for h, p in host_to_lhs.items()}
+            m = Match((p, h) for h, p in host_to_lhs.items())
             if (at is None or at in host_to_lhs) and self.predicate(g, m):
                 yield m
 

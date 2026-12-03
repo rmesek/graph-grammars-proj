@@ -4,6 +4,7 @@ Sections follow the README "Definition of Done".
 """
 
 import operator
+from collections.abc import Sized
 
 import networkx as nx
 import pytest
@@ -248,7 +249,8 @@ def test_drawing_renders_bisected_triangles(square):
     assert len(fills) == 5
     assert all(f == viz.FILL[0] for f in fills)
     assert len(ax.lines) == 3 * len(fills) + g.number_of_edges()
-    assert len(ax.collections[0].get_offsets()) == g.number_of_nodes()
+    offsets = ax.collections[0].get_offsets()
+    assert isinstance(offsets, Sized) and len(offsets) == g.number_of_nodes()
     assert len(ax.texts) == 5
     assert not [line for line in ax.lines if line.get_linestyle() == "--"]
 

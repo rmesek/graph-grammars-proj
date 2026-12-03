@@ -27,6 +27,9 @@ każdy pisze wyłącznie we własnej sekcji (brak konfliktów przy merge'u).
 - 2026-11-27 — czytelniejszy rysunek `nvb.viz`: legenda pod rysunkiem pogrupowana jak na
   slajdach 17–18 (struktura grafu, element, krawędź), numer `Tn` przy szczycie trójkąta, lekkie
   osie współrzędnych z siatką.
+- 2026-12-03 — dodanie typecheckera `ty` do `pyproject.toml` (grupa `dev`) i CI (`lint`) oraz
+  doprecyzowanie typów (`Match` z przeciążonym `__getitem__` w `base.py`, zawężenie typów w
+  `test_contract.py`, `test_p1.py` i `test_p4.py`).
 
 ## #2 P0
 
