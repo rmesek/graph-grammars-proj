@@ -178,7 +178,7 @@ def test_cli_applies_p1_after_p0(tmp_path):
 
 def test_cli_p1_needs_marked_element(tmp_path):
     result = CliRunner().invoke(app, ["apply", "P1", "--at", "2", "-o", str(tmp_path / "x.png")])
-    assert result.exit_code == 0, result.output
+    assert result.exit_code == 1, result.output
     assert "P1: no match" in result.output
 
 

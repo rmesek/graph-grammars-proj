@@ -89,3 +89,67 @@ def test_cli_list_and_invalid_mesh_options(tmp_path):
     ):
         err = CliRunner().invoke(app, [*args, "-o", str(tmp_path / "x.png")])
         assert err.exit_code != 0
+
+
+def test_cli_manual_derivation_with_per_step_anchors_and_steps_dir(tmp_path):
+    """Full P0-P4 derivation on square(1): P4 on T0, then P2->P4->P3 from child T4."""
+    steps_dir = tmp_path / "steps"
+    out = tmp_path / "final.png"
+    res = CliRunner().invoke(
+        app,
+        [
+            "apply",
+            "P0@0",
+            "P1@0",
+            "P4@0",
+            "P0@4",
+            "P1@4",
+            "P2@4",
+            "P4@3",
+            "P3@4",
+            "-n",
+            "1",
+            "--steps-dir",
+            str(steps_dir),
+            "-o",
+            str(out),
+        ],
+    )
+    assert res.exit_code == 0, res.output
+    assert "P4: applied (T0 -> T4, T5)" in res.output
+    assert "P2: applied (T4, T3)" in res.output
+    assert "P3: applied (T4, T7 -> T8, T9, T10, T11)" in res.output
+    assert out.exists()
+
+    pngs = sorted(p.name for p in steps_dir.glob("*.png"))
+    assert pngs == [
+        "00_init.png",
+        "01_P0_T0.png",
+        "02_P1_T0.png",
+        "03_P4_T0.png",
+        "04_P0_T4.png",
+        "05_P1_T4.png",
+        "06_P2_T4_T3.png",
+        "07_P4_T3.png",
+        "08_P3_T4_T7.png",
+    ]
+
+
+def test_cli_apply_stops_with_nonzero_exit_on_no_match(tmp_path):
+    out = tmp_path / "fail.png"
+    # After P4@0 removes T0, a second P0@0 fails; command must stop and exit 1.
+    res = CliRunner().invoke(
+        app,
+        ["apply", "P0@0", "P1@0", "P4@0", "P0@0", "P1@4", "-n", "1", "-o", str(out)],
+    )
+    assert res.exit_code == 1
+    assert "P0: no match (at T0)" in res.output
+    assert "P1@4" not in res.output
+    assert not out.exists()
+
+
+def test_cli_validates_step_anchors(tmp_path):
+    runner = CliRunner()
+    for token in ("P0@abc", "P0@-1", "P0@"):
+        err = runner.invoke(app, ["apply", token, "-o", str(tmp_path / "x.png")])
+        assert err.exit_code != 0, f"expected failure for {token}: {err.output}"

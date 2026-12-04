@@ -8,12 +8,12 @@ for geometry (e.g. ``bisect``) always read the host bond's ``g.nodes[bond]["inde
 
 from abc import ABC, abstractmethod
 from collections.abc import Hashable, Iterator, Sequence
-from typing import ClassVar, overload
+from typing import ClassVar, NamedTuple, overload
 
 import networkx as nx
 from networkx.algorithms.isomorphism import GraphMatcher
 
-from nvb.graph import BOND, INDICES, Bond, T
+from nvb.graph import BOND, INDICES, Bond, T, triangles
 
 
 class Match(dict[int | Bond, int | Bond]):
@@ -25,6 +25,24 @@ class Match(dict[int | Bond, int | Bond]):
     def __getitem__(self, key: Bond, /) -> Bond: ...
     def __getitem__(self, key: int | Bond, /) -> int | Bond:
         return super().__getitem__(key)
+
+    @property
+    def triangles(self) -> tuple[int, ...]:
+        """Matched host triangle ids in pattern order (0, 1, ...)."""
+        return tuple(self[k] for k in sorted(k for k in self if isinstance(k, int)))
+
+
+class Step(NamedTuple):
+    """Record of a single applied production."""
+
+    production: str
+    matched: tuple[int, ...]
+    created: tuple[int, ...] = ()
+
+    def __str__(self) -> str:
+        lhs = ", ".join(f"T{t}" for t in self.matched)
+        rhs = ", ".join(f"T{t}" for t in self.created)
+        return f"{self.production}({lhs}) -> {rhs}" if rhs else f"{self.production}({lhs})"
 
 
 def pattern(n: int, links: Sequence[tuple[tuple[int, int], tuple[int, int]]] = ()) -> nx.Graph:
@@ -77,3 +95,12 @@ class Production(ABC):
             return False
         self.transform(g, m)
         return True
+
+    def apply_step(self, g: nx.Graph, at: Hashable | None = None) -> Step | None:
+        """Apply to the first match and return a ``Step`` with matched and newly created ids."""
+        if (m := next(self.matches(g, at), None)) is None:
+            return None
+        before = set(triangles(g))
+        self.transform(g, m)
+        created = tuple(sorted(set(triangles(g)) - before))
+        return Step(self.name, m.triangles, created)

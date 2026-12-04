@@ -35,6 +35,9 @@ każdy pisze wyłącznie we własnej sekcji (brak konfliktów przy merge'u).
   w `Production.matches`, odporność `viz.draw` na uszkodzone grafy testowe, walidacja
   `mesh.from_triangles`/`square` i `--mesh`/`-n` w CLI oraz uzupełnienie testów (`test_graph`,
   `test_base`, `test_p0`, `test_p2`, `test_p3`, `test_contract`, `test_viz_cli`).
+- 2026-12-04 — wsparcie dla wywodów w API i CLI: `Match.triangles`, `Step` i `Production.apply_step`
+  w `base.py`, kotwice per krok (`P0@0`), zapis rysunku po każdym kroku (`--steps-dir`),
+  wypisywanie dopasowanych/utworzonych ID oraz wyjście z kodem `1` przy `no match` w `cli.py`.
 
 ## #2 P0
 
