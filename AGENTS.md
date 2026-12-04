@@ -23,7 +23,7 @@ All four (format, lint, type check, tests) must pass before a commit; CI runs th
 - `nvb.productions.base.Production` — subclass sets `name`, `lhs = pattern(...)`, implements
   `predicate(g, m)` and `transform(g, m)`. `m` maps pattern ids (`k`, `(k, i)`; on two-triangle
   slides bonds 4,5,6 map to `(0, 1..3)` and 1,2,3 to `(1, 1..3)`) to host nodes. Matching is
-  `networkx` subgraph monomorphism; `apply(g, at=node)` anchors it. Pattern bond numbers are
+  `networkx` induced subgraph isomorphism; `apply(g, at=node)` anchors it. Pattern bond numbers are
   free; geometry must use the host bond's `index`.
 - Embedding: new triangles take over external connections via `graph.rewire(old, new)`.
 - `graph.bisect(vertices, ref)` gives both children (Calculate1/2): newest vertex = midpoint

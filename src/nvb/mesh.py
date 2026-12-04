@@ -17,11 +17,15 @@ def from_triangles(
     ``refinement[k]`` is the bond index (1..3) of the refinement edge of triangle ``k``;
     by default the longest side is used. Shared sides are connected, the rest get ``B=1``.
     """
+    if refinement is not None and len(refinement) != len(tris):
+        raise ValueError("refinement must have the same length as tris")
     g = nx.Graph()
     sides: dict[frozenset[int], list[Bond]] = {}
     for k, tri in enumerate(tris):
         pts = [points[v] for v in tri]
-        ref = refinement[k] if refinement else _longest(pts)
+        ref = refinement[k] if refinement is not None else _longest(pts)
+        if ref not in INDICES:
+            raise ValueError(f"refinement index must be in 1..3, got {ref}")
         t = add_triangle(g, *pts, re=[int(i == ref) for i in INDICES])
         for i in INDICES:
             key = frozenset(v for j, v in enumerate(tri, 1) if j != i)
@@ -29,13 +33,17 @@ def from_triangles(
     for owners in sides.values():
         if len(owners) == 2:
             connect(g, *owners)
-        else:
+        elif len(owners) == 1:
             g.nodes[owners[0]]["B"] = 1
+        else:
+            raise ValueError("non-manifold mesh: more than two triangles share an edge")
     return g
 
 
 def square(n: int = 1) -> nx.Graph:
     """``n x n`` unit cells, each split by both diagonals into 4 triangles (as on the slides)."""
+    if n < 1:
+        raise ValueError("n must be >= 1")
     points: list[Point] = [(x, y) for y in range(n + 1) for x in range(n + 1)]
     tris: list[tuple[int, int, int]] = []
     for y in range(n):

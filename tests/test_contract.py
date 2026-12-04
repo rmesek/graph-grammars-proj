@@ -219,3 +219,29 @@ def test_bisection_leaves_fresh_conforming_children(build, name, parents):
         assert g.nodes[t]["R"] == 0, f"{name}: children start unmarked (R=0)"
         # Unsplit parent sides had BR=0 here; new interior sides and RE halves always have BR=0.
         assert all(g.nodes[b]["BR"] == 0 for b in cg.bonds(g, t)), f"{name}: children need BR=0"
+
+
+@pytest.mark.parametrize(
+    ("build", "name", "marked_parent"),
+    [
+        (boundary, "P4", 0),
+        (shared, "P3", 7),
+    ],
+    ids=["P4-R0-and-outer-BR", "P3-R0-and-outer-BR"],
+)
+def test_bisection_works_with_r0_and_inherits_outer_br(build, name, marked_parent):
+    """Post-P2 state (R=0) must apply, and BR=1 on an unsplit outer parent side is inherited."""
+    p = production(name)
+    g = build()
+    g.nodes[marked_parent]["R"] = 0
+    outer = next(b for b in cg.bonds(g, marked_parent) if g.nodes[b]["RE"] == 0)
+    outer_side = frozenset(cg.side(g, outer))
+    g.nodes[outer]["BR"] = 1
+
+    old = set(cg.triangles(g))
+    assert p.apply(g)
+    new = set(cg.triangles(g)) - old
+    for t in new:
+        for b in cg.bonds(g, t):
+            expected_br = 1 if frozenset(cg.side(g, b)) == outer_side else 0
+            assert g.nodes[b]["BR"] == expected_br, f"{name}: outer BR inheritance mismatch on {b}"

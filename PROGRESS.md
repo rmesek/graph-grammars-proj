@@ -30,6 +30,11 @@ każdy pisze wyłącznie we własnej sekcji (brak konfliktów przy merge'u).
 - 2026-12-03 — dodanie typecheckera `ty` do `pyproject.toml` (grupa `dev`) i CI (`lint`) oraz
   doprecyzowanie typów (`Match` z przeciążonym `__getitem__` w `base.py`, zawężenie typów w
   `test_contract.py`, `test_p1.py` i `test_p4.py`).
+- 2026-12-04 — poprawki po niezależnym audycie rdzenia i testów: ochrona `add_triangle` przed
+  kolizją `next_id`, izomorfizm indukowany i pełna średnica wzorca (`nx.diameter`) bez kopii
+  w `Production.matches`, odporność `viz.draw` na uszkodzone grafy testowe, walidacja
+  `mesh.from_triangles`/`square` i `--mesh`/`-n` w CLI oraz uzupełnienie testów (`test_graph`,
+  `test_base`, `test_p0`, `test_p2`, `test_p3`, `test_contract`, `test_viz_cli`).
 
 ## #2 P0
 
