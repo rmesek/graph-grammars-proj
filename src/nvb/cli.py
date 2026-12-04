@@ -1,21 +1,30 @@
 """Command line interface: ``uv run nvb --help``."""
 
+import math
 import re
+from collections import Counter
 from pathlib import Path
 from typing import Annotated
 
 import networkx as nx
 import typer
 
+from nvb import graph as cg
+from nvb import refine as nvb_refine
 from nvb import viz
-from nvb.mesh import MESHES
+from nvb.mesh import MESHES, check_compatibly_divisible
 from nvb.productions import PRODUCTIONS
 from nvb.productions.base import Step
+from nvb.productions.p0 import contains, everywhere
 
 app = typer.Typer(no_args_is_help=True, help="Newest Vertex Bisection as a cp-graph grammar.")
 
 MeshOpt = Annotated[str, typer.Option(help=f"Initial mesh: {', '.join(MESHES)}.")]
 SizeOpt = Annotated[int, typer.Option("-n", min=1, help="Mesh size (cells per side).")]
+StepsDirOpt = Annotated[
+    Path | None,
+    typer.Option("--steps-dir", help="Save a PNG after init and every applied step."),
+]
 OutOpt = Annotated[Path, typer.Option("--out", "-o", help="Output PNG.")]
 GraphOpt = Annotated[
     bool | None,
@@ -105,10 +114,7 @@ def apply(
         int | None,
         typer.Option(help="Default anchor triangle id when omitted from a step."),
     ] = None,
-    steps_dir: Annotated[
-        Path | None,
-        typer.Option("--steps-dir", help="Save a PNG after init and every applied step."),
-    ] = None,
+    steps_dir: StepsDirOpt = None,
     out: OutOpt = Path("out/apply.png"),
     graph: GraphOpt = None,
 ) -> None:
@@ -136,3 +142,78 @@ def apply(
         if steps_dir is not None:
             _save_step_image(g, steps_dir, idx, width, step, graph)
     typer.echo(viz.save(g, out, title=" -> ".join(names), graph=graph))
+
+
+@app.command()
+def refine(
+    mesh: MeshOpt = "square",
+    n: SizeOpt = 1,
+    steps: Annotated[int, typer.Option("-s", "--steps", min=1, help="Refinement rounds.")] = 1,
+    point: Annotated[
+        tuple[float, float] | None,
+        typer.Option("--point", "-p", help="Refine triangles containing point (x, y)."),
+    ] = None,
+    circle: Annotated[
+        tuple[float, float, float] | None,
+        typer.Option("--circle", "-c", help="Refine triangles overlapping circle (x, y, radius)."),
+    ] = None,
+    at: Annotated[int | None, typer.Option(help="Refine a single triangle id.")] = None,
+    steps_dir: StepsDirOpt = None,
+    out: OutOpt = Path("out/refine.png"),
+    graph: GraphOpt = None,
+) -> None:
+    """Refine a mesh with P0-P4 (RefineTriangle) and draw the result."""
+    chosen = sum(opt is not None for opt in (point, circle, at))
+    if chosen > 1:
+        raise typer.BadParameter("choose at most one of --point, --circle, --at")
+    if at is not None and steps != 1:
+        raise typer.BadParameter("--at only applies to a single step (--steps 1)")
+    if circle is not None and (not math.isfinite(circle[2]) or circle[2] < 0):
+        raise typer.BadParameter("circle radius must be finite and >= 0")
+
+    g = _build_mesh(mesh, n)
+    try:
+        check_compatibly_divisible(g)
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from exc
+    if at is not None and (at not in g or g.nodes[at].get("label") != cg.T):
+        raise typer.BadParameter(f"unknown triangle id: {at}")
+    before = len(cg.triangles(g))
+
+    on_step: nvb_refine.StepHook | None = None
+    if steps_dir is not None:
+        _prepare_steps_dir(steps_dir)
+        viz.save(g, steps_dir / "00_init.png", title=f"0. init ({mesh} n={n})", graph=graph)
+        step_idx = 0
+
+        def record(cur_g: nx.Graph, step: Step) -> None:
+            nonlocal step_idx
+            step_idx += 1
+            typer.echo(f"{step_idx}. {step}")
+            _save_step_image(cur_g, steps_dir, step_idx, 2, step, graph)
+
+        on_step = record
+
+    if at is not None:
+        applied = nvb_refine.refine_triangle(g, at, on_step=on_step)
+        title = f"{mesh} n={n}, refine T{at}"
+    elif point is not None:
+        applied = nvb_refine.refine(g, contains(point), steps=steps, on_step=on_step)
+        title = f"{mesh} n={n}, point={point}, steps={steps}"
+    elif circle is not None:
+        cx, cy, r = circle
+        applied = nvb_refine.refine(
+            g, nvb_refine.in_circle((cx, cy), r), steps=steps, on_step=on_step
+        )
+        title = f"{mesh} n={n}, circle=({cx}, {cy}, r={r}), steps={steps}"
+    else:
+        applied = nvb_refine.refine(g, everywhere, steps=steps, on_step=on_step)
+        title = f"{mesh} n={n}, uniform, steps={steps}"
+
+    counts = Counter(applied)
+    summary = ", ".join(
+        f"{name}={counts[name]}" for name in ("P0", "P1", "P2", "P3", "P4") if counts[name]
+    )
+    after = len(cg.triangles(g))
+    typer.echo(f"triangles: {before} -> {after} ({summary or 'no changes'})")
+    typer.echo(viz.save(g, out, title=title, graph=graph))
