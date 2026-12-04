@@ -1,4 +1,5 @@
 import operator
+from collections.abc import Sized
 
 import networkx as nx
 import pytest
@@ -103,6 +104,24 @@ def test_applies_to_lhs_isomorphic_graph(flipped, viz_save):
     assert_conforming_mesh(g, 1.0)
 
 
+def test_applies_when_unmarked_r0():
+    """Post-P2 state: both triangles have R=0, only T0's RE has BR=1."""
+    g = two_triangle_pair()
+    g.nodes[0]["R"] = 0
+    expected = expected_bisected(g, 0, 1)
+    assert P3().apply(g)
+    assert nx.is_isomorphic(g, expected, node_match=operator.eq)
+    assert_conforming_mesh(g, 1.0)
+
+
+def test_is_not_applied_twice():
+    g = two_triangle_pair()
+    assert P3().apply(g)
+    after = g.copy()
+    assert not P3().apply(g)
+    assert nx.utils.graphs_equal(g, after)
+
+
 def test_rhs_is_complete_and_inherits_outer_br():
     """Exact coordinates, nodes, bonds, edges, and inherited outer BR on all 4 children."""
     g = two_triangle_pair()
@@ -173,7 +192,7 @@ def test_boundary_refinement_edge_does_not_match(triangle):
 # --- LHS inside a bigger graph -----------------------------------------------------------
 
 
-@pytest.mark.parametrize("anchor", [7, 1])
+@pytest.mark.parametrize("anchor", [None, 7, 1])
 def test_in_bigger_graph_rewires_embedding_and_keeps_rest_intact(anchor, viz_save):
     g = mesh.square(2)
     g.nodes[7]["R"] = 1
@@ -191,6 +210,15 @@ def test_in_bigger_graph_rewires_embedding_and_keeps_rest_intact(anchor, viz_sav
     assert_conforming_mesh(g, 4.0)
 
 
+def test_wrong_anchor_in_bigger_graph_does_not_apply():
+    g = mesh.square(2)
+    g.nodes[7]["R"] = 1
+    g.nodes[re_bond(g, 7)]["BR"] = 1
+    before = g.copy()
+    assert not P3().apply(g, at=0)
+    assert nx.utils.graphs_equal(g, before)
+
+
 # --- drawing and registration ------------------------------------------------------------
 
 
@@ -202,6 +230,11 @@ def test_drawing_renders_bisected_triangles():
     assert len(fills) == 4
     assert all(f == viz.FILL[0] for f in fills)
     assert len(ax.lines) == 3 * len(fills) + g.number_of_edges()
+    assert len(ax.texts) == 4
+    offsets = ax.collections[0].get_offsets()
+    assert isinstance(offsets, Sized) and len(offsets) == g.number_of_nodes()
+    assert sum(1 for line in ax.lines if line.get_linestyle() == "--") == 0
+    assert sum(1 for line in ax.lines if line.get_color() == "tab:red") == 4
 
 
 def test_registered():

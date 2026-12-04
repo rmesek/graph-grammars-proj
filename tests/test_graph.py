@@ -1,7 +1,9 @@
 import networkx as nx
+import pytest
 
 from nvb import graph as cg
 from nvb import mesh
+from nvb.productions.p4 import P4
 
 
 def test_add_triangle_creates_node_with_three_bonds():
@@ -52,17 +54,50 @@ def test_rewire_moves_connection():
     assert t_old not in g
 
 
-def test_bisect_children_follow_bond_convention():
+@pytest.mark.parametrize("ref", cg.INDICES)
+def test_bisect_children_follow_bond_convention(ref):
     p = ((0, 0), (2, 0), (0, 2))
-    c1, c2 = cg.bisect(p, ref=1)
-    assert c1.vertices == ((1, 1), (0, 0), (2, 0))
-    assert c2.vertices == ((1, 1), (0, 0), (0, 2))
+    c1, c2 = cg.bisect(p, ref=ref)
     g = nx.Graph()
     parent = cg.add_triangle(g, *p)
-    refinement_edge = set(cg.side(g, (parent, 1)))
+    refinement_edge = set(cg.side(g, (parent, ref)))
+    mid = cg.midpoint(*cg.side(g, (parent, ref)))
+    peak = p[ref - 1]
     for c in (c1, c2):
         t = cg.add_triangle(g, *c.vertices)
         assert set(cg.side(g, (t, 1))) == set(cg.side(g, (parent, c.outer)))
         half = set(cg.side(g, (t, 2)))
-        assert (1, 1) in half and len(half & refinement_edge) == 1
-        assert set(cg.side(g, (t, 3))) == {(1, 1), (0, 0)}  # interior side: newest vertex-peak
+        assert mid in half and len(half & refinement_edge) == 1
+        assert set(cg.side(g, (t, 3))) == {mid, peak}  # interior side: newest vertex-peak
+
+
+def test_add_triangle_skips_preexisting_node_ids():
+    """Manually built graph without ``next_id`` must not collide during P4 bisection."""
+    g = nx.Graph()
+    g.add_node(0, label=cg.T, R=1, P1=(1, 0), P2=(0, 1), P3=(0, 0))
+    for i, re in ((1, 0), (2, 0), (3, 1)):
+        g.add_node((0, i), label=cg.BOND, index=i, RE=re, B=1, BR=re)
+        g.add_edge(0, (0, i))
+    assert P4().apply(g)
+    assert len(cg.triangles(g)) == 2
+    assert 0 not in g
+
+
+def test_rewire_on_boundary_bond_is_noop(triangle):
+    t_new = cg.add_triangle(triangle, (0, 0), (1, 0), (0, 1))
+    cg.rewire(triangle, (0, 1), (t_new, 1))
+    assert cg.neighbour(triangle, (t_new, 1)) is None
+
+
+def test_from_triangles_and_square_validation():
+    pts = [(0.0, 0.0), (1.0, 0.0), (0.5, 1.0), (0.5, -1.0), (0.5, 2.0)]
+    with pytest.raises(ValueError, match="same length"):
+        mesh.from_triangles(pts, [(0, 1, 2)], refinement=[])
+    with pytest.raises(ValueError, match="same length"):
+        mesh.from_triangles(pts, [(0, 1, 2)], refinement=[1, 2])
+    with pytest.raises(ValueError, match="1..3"):
+        mesh.from_triangles(pts, [(0, 1, 2)], refinement=[0])
+    with pytest.raises(ValueError, match="non-manifold"):
+        mesh.from_triangles(pts, [(0, 1, 2), (0, 1, 3), (0, 1, 4)])
+    with pytest.raises(ValueError, match="n must be >= 1"):
+        mesh.square(0)

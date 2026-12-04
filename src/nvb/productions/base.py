@@ -27,10 +27,6 @@ class Match(dict[int | Bond, int | Bond]):
         return super().__getitem__(key)
 
 
-# T -> bond -> bond -> T -> bond: everything a two-triangle pattern can touch.
-_RADIUS = 4
-
-
 def pattern(n: int, links: Sequence[tuple[tuple[int, int], tuple[int, int]]] = ()) -> nx.Graph:
     """LHS graph with ``n`` triangles; ``links`` connect bonds, e.g. ``[((0, 3), (1, 1))]``."""
     p = nx.Graph()
@@ -46,6 +42,12 @@ def pattern(n: int, links: Sequence[tuple[tuple[int, int], tuple[int, int]]] = (
 class Production(ABC):
     name: ClassVar[str]
     lhs: ClassVar[nx.Graph]
+    _radius: ClassVar[int | None] = None
+
+    def __init_subclass__(cls, **kwargs: object) -> None:
+        super().__init_subclass__(**kwargs)
+        if "lhs" in cls.__dict__:
+            cls._radius = nx.diameter(cls.lhs) if nx.is_connected(cls.lhs) else None
 
     def predicate(self, g: nx.Graph, m: Match) -> bool:
         """Applicability predicate on attributes of the matched host nodes."""
@@ -56,12 +58,15 @@ class Production(ABC):
         """Rewrite ``g`` in place for match ``m`` (LHS -> RHS, keep embedding)."""
 
     def matches(self, g: nx.Graph, at: Hashable | None = None) -> Iterator[Match]:
-        """Yield matches satisfying the predicate; ``at`` restricts them to contain that node."""
+        """Yield induced LHS matches satisfying the predicate; ``at`` anchors to that node."""
         if at is not None and at not in g:
             return
-        host = g if at is None else g.subgraph(nx.ego_graph(g, at, radius=_RADIUS))
-        gm = GraphMatcher(host, self.lhs, node_match=lambda h, p: h["label"] == p["label"])
-        for host_to_lhs in gm.subgraph_monomorphisms_iter():
+        if at is None or self._radius is None:
+            host = g
+        else:
+            host = g.subgraph(nx.single_source_shortest_path_length(g, at, cutoff=self._radius))
+        gm = GraphMatcher(host, self.lhs, node_match=lambda h, p: h.get("label") == p["label"])
+        for host_to_lhs in gm.subgraph_isomorphisms_iter():
             m = Match((p, h) for h, p in host_to_lhs.items())
             if (at is None or at in host_to_lhs) and self.predicate(g, m):
                 yield m

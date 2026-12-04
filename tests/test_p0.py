@@ -7,6 +7,8 @@ new triangles (new ids / ``next_id``), so use
 ``nx.is_isomorphic(g, expected, node_match=operator.eq)`` instead.
 """
 
+from collections.abc import Sized
+
 import networkx as nx
 import pytest
 from matplotlib.colors import to_hex
@@ -62,14 +64,19 @@ def test_already_marked_is_not_applied(triangle):
 
 
 def test_criterion_false_is_not_applied(triangle):
+    before = triangle.copy()
     assert not P0(contains((5, 5))).apply(triangle)
-    assert triangle.nodes[0]["R"] == 0
+    assert nx.utils.graphs_equal(triangle, before)
 
 
-def test_triangle_without_all_bonds_does_not_match(triangle):
+@pytest.mark.parametrize("bond_idx", cg.INDICES)
+def test_triangle_without_all_bonds_does_not_match(triangle, bond_idx):
     """Single-triangle LHS has no bond-bond edge; the analogue is a missing T-bond edge."""
-    triangle.remove_edge(0, (0, 2))
+    triangle.remove_edge(0, (0, bond_idx))
+    before = triangle.copy()
     assert not list(P0().matches(triangle))
+    assert not P0().apply(triangle)
+    assert nx.utils.graphs_equal(triangle, before)
 
 
 # --- LHS inside a bigger graph -----------------------------------------------------------
@@ -102,6 +109,9 @@ def test_contains_includes_boundary(square):
     assert contains((0.5, 0.5))(square, 0)  # shared vertex of all four triangles
     assert contains((0.5, 0))(square, 0)  # boundary side
     assert not contains((0.5, 0.9))(square, 0)
+    cw = mesh.from_triangles([(0, 0), (0, 1), (1, 0)], [(0, 1, 2)])
+    assert contains((0.2, 0.2))(cw, 0)
+    assert not contains((0.8, 0.8))(cw, 0)
 
 
 # --- drawing and CLI ------------------------------------------------------------------
@@ -117,6 +127,9 @@ def test_drawing_shows_mark(viz_save):
     assert fills.count(viz.FILL[1]) == 1
     assert len(fills) == len(cg.triangles(g))
     assert len(ax.lines) == 3 * len(fills) + g.number_of_edges()  # sides + graph edges
+    assert len(ax.texts) == len(cg.triangles(g))
+    offsets = ax.collections[0].get_offsets()
+    assert isinstance(offsets, Sized) and len(offsets) == g.number_of_nodes()
 
 
 def test_cli_applies_p0(tmp_path):

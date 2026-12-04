@@ -64,3 +64,28 @@ def test_triangle_id_sits_towards_the_peak():
     (label,) = [t for t in viz.draw(g, Figure().subplots()).texts if t.get_text() == "T0"]
     x, y = label.get_position()
     assert x == pytest.approx(0.5) and y > 1 / 6  # above the centroid (0.5, 1/6)
+
+
+def test_draw_handles_empty_graph_and_malformed_test_graphs(square):
+    viz.draw(cg.nx.Graph(), Figure().subplots())
+
+    # Detached bond still holding a bond-bond edge and out-of-range R must not crash draw().
+    square.remove_edge(0, (0, 1))
+    square.nodes[1]["R"] = 99
+    ax = viz.draw(square, Figure().subplots())
+    assert len(ax.patches) == 4
+
+
+def test_cli_list_and_invalid_mesh_options(tmp_path):
+    res = CliRunner().invoke(app, ["list"])
+    assert res.exit_code == 0, res.output
+    for name in ("P0", "P1", "P2", "P3", "P4"):
+        assert name in res.output
+
+    for args in (
+        ["draw", "-n", "0"],
+        ["draw", "--mesh", "unknown"],
+        ["apply", "P0", "--mesh", "unknown"],
+    ):
+        err = CliRunner().invoke(app, [*args, "-o", str(tmp_path / "x.png")])
+        assert err.exit_code != 0

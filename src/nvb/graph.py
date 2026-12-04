@@ -35,6 +35,8 @@ def add_triangle(
 ) -> int:
     """Add a triangle with its three bonds; returns the new triangle id."""
     t = g.graph.get("next_id", 0)
+    while t in g:
+        t += 1
     g.graph["next_id"] = t + 1
     g.add_node(t, label=T, R=r, P1=p1, P2=p2, P3=p3)
     for i, re_i, b_i, br_i in zip(INDICES, re, b, br, strict=True):

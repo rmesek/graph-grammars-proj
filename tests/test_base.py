@@ -61,3 +61,31 @@ def test_two_triangle_pattern_requires_edge():
     assert not list(SharedRefinementEdge().matches(g))  # missing bond-bond edge
     cg.connect(g, (a, 1), (b, 1))
     assert list(SharedRefinementEdge().matches(g))
+
+
+def test_two_triangle_anchor_works_from_outer_bond_node():
+    """Outer non-shared bond is at distance 5 from the neighbour's outer bonds."""
+    g = nx.Graph()
+    a = cg.add_triangle(g, (0, 0), (1, 0), (0, 1), re=(1, 0, 0))
+    b = cg.add_triangle(g, (1, 1), (0, 1), (1, 0), re=(1, 0, 0))
+    cg.connect(g, (a, 1), (b, 1))
+    for node in [a, b, (a, 1), (a, 2), (a, 3), (b, 1), (b, 2), (b, 3)]:
+        assert list(SharedRefinementEdge().matches(g, at=node)), f"missed match at {node}"
+
+
+def test_matching_requires_induced_isomorphism_and_ignores_unlabeled_nodes(triangle):
+    # Unlabeled extra node in host must not crash node_match.
+    triangle.add_node("extra")
+    assert list(MarkAll().matches(triangle))
+
+    # Illegal extra edge between two bonds of the same triangle breaks induced LHS isomorphism.
+    triangle.add_edge((0, 1), (0, 2))
+    assert not list(MarkAll().matches(triangle))
+
+    # Illegal second bond-bond edge between a pair of triangles breaks two-triangle LHS isomorphism.
+    g = nx.Graph()
+    a = cg.add_triangle(g, (0, 0), (1, 0), (0, 1), re=(1, 0, 0))
+    b = cg.add_triangle(g, (1, 1), (0, 1), (1, 0), re=(1, 0, 0))
+    cg.connect(g, (a, 1), (b, 1))
+    cg.connect(g, (a, 2), (b, 2))
+    assert not list(SharedRefinementEdge().matches(g))
