@@ -1,6 +1,7 @@
 """Command line interface: ``uv run nvb --help``."""
 
 import math
+import re
 from collections import Counter
 from pathlib import Path
 from typing import Annotated
@@ -59,6 +60,17 @@ def _parse_step(token: str, default_at: int | None) -> tuple[str, int | None]:
     return name, tid
 
 
+_STEP_PNG = re.compile(r"^\d+_(?:init|P\d+(?:_T\d+)+)\.png$")
+
+
+def _prepare_steps_dir(steps_dir: Path) -> None:
+    if not steps_dir.is_dir():
+        return
+    for path in steps_dir.iterdir():
+        if path.is_file() and _STEP_PNG.match(path.name):
+            path.unlink()
+
+
 def _save_step_image(
     g: nx.Graph,
     steps_dir: Path,
@@ -111,6 +123,7 @@ def apply(
     g = _build_mesh(mesh, n)
     width = max(2, len(str(len(parsed))))
     if steps_dir is not None:
+        _prepare_steps_dir(steps_dir)
         viz.save(
             g,
             steps_dir / f"{0:0{width}d}_init.png",
@@ -163,10 +176,13 @@ def refine(
         check_compatibly_divisible(g)
     except ValueError as exc:
         raise typer.BadParameter(str(exc)) from exc
+    if at is not None and (at not in g or g.nodes[at].get("label") != cg.T):
+        raise typer.BadParameter(f"unknown triangle id: {at}")
     before = len(cg.triangles(g))
 
     on_step: nvb_refine.StepHook | None = None
     if steps_dir is not None:
+        _prepare_steps_dir(steps_dir)
         viz.save(g, steps_dir / "00_init.png", title=f"0. init ({mesh} n={n})", graph=graph)
         step_idx = 0
 
@@ -179,8 +195,6 @@ def refine(
         on_step = record
 
     if at is not None:
-        if at not in g or g.nodes[at].get("label") != cg.T:
-            raise typer.BadParameter(f"unknown triangle id: {at}")
         applied = nvb_refine.refine_triangle(g, at, on_step=on_step)
         title = f"{mesh} n={n}, refine T{at}"
     elif point is not None:

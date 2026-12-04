@@ -153,3 +153,27 @@ def test_cli_validates_step_anchors(tmp_path):
     for token in ("P0@abc", "P0@-1", "P0@"):
         err = runner.invoke(app, ["apply", token, "-o", str(tmp_path / "x.png")])
         assert err.exit_code != 0, f"expected failure for {token}: {err.output}"
+
+
+def test_cli_steps_dir_clears_stale_step_pngs_only(tmp_path):
+    runner = CliRunner()
+    steps_dir = tmp_path / "steps"
+    out = tmp_path / "out.png"
+
+    first = runner.invoke(
+        app,
+        ["apply", "P0@0", "P1@0", "P4@0", "-n", "1", "--steps-dir", str(steps_dir), "-o", str(out)],
+    )
+    assert first.exit_code == 0, first.output
+    unrelated = steps_dir / "keep.png"
+    unrelated.write_bytes(b"keep")
+
+    second = runner.invoke(
+        app, ["apply", "P0@1", "-n", "1", "--steps-dir", str(steps_dir), "-o", str(out)]
+    )
+    assert second.exit_code == 0, second.output
+    assert sorted(p.name for p in steps_dir.iterdir()) == [
+        "00_init.png",
+        "01_P0_T1.png",
+        "keep.png",
+    ]
