@@ -17,7 +17,8 @@ uv run nvb draw -n 2                           # siatka startowa -> out/mesh.png
 uv run nvb draw -n 8 -o out/mesh-big.png       # duża siatka: bez cp-grafu (--graph wymusza)
 uv run nvb list                                # zarejestrowane produkcje
 uv run nvb apply P0 --at 3                     # stosuje produkcje w T3 -> out/apply.png
-uv run pytest --viz                            # testy + rysunki przed/po w out/tests/ (pominięte = brakujące P1–P4)
+uv run nvb refine -n 2 -p 0.35 0.4 -s 4        # adaptacja RefineTriangle (P0–P4) -> out/refine.png
+uv run pytest --viz                            # testy + rysunki przed/po w out/tests/
 uv run ruff format .
 uv run ruff check --fix .
 uv run ty check
