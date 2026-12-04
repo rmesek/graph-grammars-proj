@@ -38,6 +38,8 @@ każdy pisze wyłącznie we własnej sekcji (brak konfliktów przy merge'u).
 - 2026-12-04 — wsparcie dla wywodów w API i CLI: `Match.triangles`, `Step` i `Production.apply_step`
   w `base.py`, kotwice per krok (`P0@0`), zapis rysunku po każdym kroku (`--steps-dir`),
   wypisywanie dopasowanych/utworzonych ID oraz wyjście z kodem `1` przy `no match` w `cli.py`.
+- 2026-12-04 — czyszczenie starych PNG kroków w `--steps-dir` (bez ruszania innych plików) oraz
+  aktualizacja komentarza `pytest --viz` w `README.md`.
 
 ## #2 P0
 

@@ -18,7 +18,7 @@ uv run nvb draw -n 8 -o out/mesh-big.png       # duża siatka: bez cp-grafu (--g
 uv run nvb list                                # zarejestrowane produkcje
 uv run nvb apply P0 --at 3                     # stosuje produkcje w T3 -> out/apply.png
 uv run nvb apply P0@0 P1@0 P4@0 --steps-dir out/steps  # wywód z kotwicą per krok i rysunkami
-uv run pytest --viz                            # testy + rysunki przed/po w out/tests/ (pominięte = brakujące P1–P4)
+uv run pytest --viz                            # testy + rysunki przed/po w out/tests/
 uv run ruff format .
 uv run ruff check --fix .
 uv run ty check
