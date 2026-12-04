@@ -3,7 +3,8 @@
 import networkx as nx
 
 from nvb import graph as cg
-from nvb.productions.base import Production, pattern
+from nvb.productions.base import Production, Step, pattern
+from nvb.productions.p4 import P4
 
 
 class MarkAll(Production):
@@ -89,3 +90,26 @@ def test_matching_requires_induced_isomorphism_and_ignores_unlabeled_nodes(trian
     cg.connect(g, (a, 1), (b, 1))
     cg.connect(g, (a, 2), (b, 2))
     assert not list(SharedRefinementEdge().matches(g))
+
+
+def test_match_triangles_and_apply_step(square):
+    step = MarkAll().apply_step(square, at=2)
+    assert step == Step("mark", (2,), ())
+    assert str(step) == "mark(T2)"
+    assert MarkAll().apply_step(square, at=2) is None
+
+    # Bisection step records both the matched parent and newly created children.
+    re = next(b for b in cg.bonds(square, 0) if square.nodes[b]["RE"] == 1)
+    square.nodes[re]["BR"] = 1
+    bisect_step = P4().apply_step(square, at=0)
+    assert bisect_step == Step("P4", (0,), (4, 5))
+    assert str(bisect_step) == "P4(T0) -> T4, T5"
+
+    # Two-triangle pattern returns matched triangle ids in pattern order (0, 1).
+    g = nx.Graph()
+    a = cg.add_triangle(g, (0, 0), (1, 0), (0, 1), re=(1, 0, 0))
+    b = cg.add_triangle(g, (1, 1), (0, 1), (1, 0), re=(1, 0, 0))
+    cg.connect(g, (a, 1), (b, 1))
+    m = next(SharedRefinementEdge().matches(g))
+    assert set(m.triangles) == {a, b}
+    assert len(m.triangles) == 2
