@@ -35,6 +35,9 @@ każdy pisze wyłącznie we własnej sekcji (brak konfliktów przy merge'u).
   w `Production.matches`, odporność `viz.draw` na uszkodzone grafy testowe, walidacja
   `mesh.from_triangles`/`square` i `--mesh`/`-n` w CLI oraz uzupełnienie testów (`test_graph`,
   `test_base`, `test_p0`, `test_p2`, `test_p3`, `test_contract`, `test_viz_cli`).
+- 2026-12-04 — wsparcie dla wywodów w API i CLI: `Match.triangles`, `Step` i `Production.apply_step`
+  w `base.py`, kotwice per krok (`P0@0`), zapis rysunku po każdym kroku (`--steps-dir`),
+  wypisywanie dopasowanych/utworzonych ID oraz wyjście z kodem `1` przy `no match` w `cli.py`.
 
 ## #2 P0
 
@@ -78,7 +81,8 @@ każdy pisze wyłącznie we własnej sekcji (brak konfliktów przy merge'u).
   `in_circle`) stosujące P0 po jednym elemencie i łańcuch zgodności P1–P4 na stosie z
   kotwiczeniem `at=...`; walidacja `is_compatibly_divisible` / `check_compatibly_divisible` i
   sprawdzenie zgodności siatki (brak wiszących węzłów) `is_compatible` w `src/nvb/mesh.py`;
-  komenda `nvb refine` w `src/nvb/cli.py` (`--steps`, `--point`, `--circle`, `--at`); testy
+  komenda `nvb refine` w `src/nvb/cli.py` (`--steps`, `--point`, `--circle`, `--at`,
+  `--steps-dir`); `on_step` przekazuje rekord `Step(production, matched, created)`; testy
   `tests/test_refine.py` (inwariant zgodności, odtworzenie przykładu ze slajdu 27 z rysunkami,
   siatka 10k trójkątów, CLI).
 

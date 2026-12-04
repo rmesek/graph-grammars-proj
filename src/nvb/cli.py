@@ -13,12 +13,17 @@ from nvb import refine as nvb_refine
 from nvb import viz
 from nvb.mesh import MESHES, check_compatibly_divisible
 from nvb.productions import PRODUCTIONS
+from nvb.productions.base import Step
 from nvb.productions.p0 import contains, everywhere
 
 app = typer.Typer(no_args_is_help=True, help="Newest Vertex Bisection as a cp-graph grammar.")
 
 MeshOpt = Annotated[str, typer.Option(help=f"Initial mesh: {', '.join(MESHES)}.")]
 SizeOpt = Annotated[int, typer.Option("-n", min=1, help="Mesh size (cells per side).")]
+StepsDirOpt = Annotated[
+    Path | None,
+    typer.Option("--steps-dir", help="Save a PNG after init and every applied step."),
+]
 OutOpt = Annotated[Path, typer.Option("--out", "-o", help="Output PNG.")]
 GraphOpt = Annotated[
     bool | None,
@@ -33,6 +38,38 @@ def _build_mesh(name: str, n: int) -> nx.Graph:
     if name not in MESHES:
         raise typer.BadParameter(f"unknown mesh: {name!r}; expected one of {', '.join(MESHES)}")
     return MESHES[name](n)
+
+
+def _parse_step(token: str, default_at: int | None) -> tuple[str, int | None]:
+    name, sep, anchor = token.partition("@")
+    if name not in PRODUCTIONS:
+        raise typer.BadParameter(f"unknown production: {name!r}; see `nvb list`")
+    if not sep:
+        return name, default_at
+    try:
+        tid = int(anchor)
+    except ValueError as exc:
+        raise typer.BadParameter(
+            f"invalid anchor in {token!r}: expected non-negative integer after '@', e.g. {name}@0"
+        ) from exc
+    if tid < 0:
+        raise typer.BadParameter(
+            f"invalid anchor in {token!r}: expected non-negative integer after '@', e.g. {name}@0"
+        )
+    return name, tid
+
+
+def _save_step_image(
+    g: nx.Graph,
+    steps_dir: Path,
+    index: int,
+    width: int,
+    step: Step,
+    graph: bool | None,
+) -> Path:
+    tag = "_".join(f"T{t}" for t in step.matched)
+    path = steps_dir / f"{index:0{width}d}_{step.production}_{tag}.png"
+    return viz.save(g, path, title=f"{index}. {step}", graph=graph)
 
 
 @app.command("list")
@@ -55,19 +92,42 @@ def draw(
 
 @app.command()
 def apply(
-    names: Annotated[list[str], typer.Argument(help="Productions to apply in order, e.g. P0 P1.")],
+    names: Annotated[
+        list[str],
+        typer.Argument(help="Productions in order, optionally anchored per step, e.g. P0@0 P1@0."),
+    ],
     mesh: MeshOpt = "square",
     n: SizeOpt = 1,
-    at: Annotated[int | None, typer.Option(help="Anchor triangle id.")] = None,
+    at: Annotated[
+        int | None,
+        typer.Option(help="Default anchor triangle id when omitted from a step."),
+    ] = None,
+    steps_dir: StepsDirOpt = None,
     out: OutOpt = Path("out/apply.png"),
     graph: GraphOpt = None,
 ) -> None:
     """Apply productions to an initial mesh and draw the result."""
-    if unknown := [x for x in names if x not in PRODUCTIONS]:
-        raise typer.BadParameter(f"unknown productions: {unknown}; see `nvb list`")
+    parsed = [_parse_step(token, at) for token in names]
     g = _build_mesh(mesh, n)
-    for name in names:
-        typer.echo(f"{name}: {'applied' if PRODUCTIONS[name].apply(g, at) else 'no match'}")
+    width = max(2, len(str(len(parsed))))
+    if steps_dir is not None:
+        viz.save(
+            g,
+            steps_dir / f"{0:0{width}d}_init.png",
+            title=f"0. init ({mesh} n={n})",
+            graph=graph,
+        )
+    for idx, (name, step_at) in enumerate(parsed, 1):
+        step = PRODUCTIONS[name].apply_step(g, step_at)
+        if step is None:
+            where = f" (at T{step_at})" if step_at is not None else ""
+            typer.echo(f"{name}: no match{where}")
+            raise typer.Exit(code=1)
+        lhs = ", ".join(f"T{t}" for t in step.matched)
+        rhs = f" -> {', '.join(f'T{t}' for t in step.created)}" if step.created else ""
+        typer.echo(f"{step.production}: applied ({lhs}{rhs})")
+        if steps_dir is not None:
+            _save_step_image(g, steps_dir, idx, width, step, graph)
     typer.echo(viz.save(g, out, title=" -> ".join(names), graph=graph))
 
 
@@ -85,6 +145,7 @@ def refine(
         typer.Option("--circle", "-c", help="Refine triangles overlapping circle (x, y, radius)."),
     ] = None,
     at: Annotated[int | None, typer.Option(help="Refine a single triangle id.")] = None,
+    steps_dir: StepsDirOpt = None,
     out: OutOpt = Path("out/refine.png"),
     graph: GraphOpt = None,
 ) -> None:
@@ -104,20 +165,35 @@ def refine(
         raise typer.BadParameter(str(exc)) from exc
     before = len(cg.triangles(g))
 
+    on_step: nvb_refine.StepHook | None = None
+    if steps_dir is not None:
+        viz.save(g, steps_dir / "00_init.png", title=f"0. init ({mesh} n={n})", graph=graph)
+        step_idx = 0
+
+        def record(cur_g: nx.Graph, step: Step) -> None:
+            nonlocal step_idx
+            step_idx += 1
+            typer.echo(f"{step_idx}. {step}")
+            _save_step_image(cur_g, steps_dir, step_idx, 2, step, graph)
+
+        on_step = record
+
     if at is not None:
         if at not in g or g.nodes[at].get("label") != cg.T:
             raise typer.BadParameter(f"unknown triangle id: {at}")
-        applied = nvb_refine.refine_triangle(g, at)
+        applied = nvb_refine.refine_triangle(g, at, on_step=on_step)
         title = f"{mesh} n={n}, refine T{at}"
     elif point is not None:
-        applied = nvb_refine.refine(g, contains(point), steps=steps)
+        applied = nvb_refine.refine(g, contains(point), steps=steps, on_step=on_step)
         title = f"{mesh} n={n}, point={point}, steps={steps}"
     elif circle is not None:
         cx, cy, r = circle
-        applied = nvb_refine.refine(g, nvb_refine.in_circle((cx, cy), r), steps=steps)
+        applied = nvb_refine.refine(
+            g, nvb_refine.in_circle((cx, cy), r), steps=steps, on_step=on_step
+        )
         title = f"{mesh} n={n}, circle=({cx}, {cy}, r={r}), steps={steps}"
     else:
-        applied = nvb_refine.refine(g, everywhere, steps=steps)
+        applied = nvb_refine.refine(g, everywhere, steps=steps, on_step=on_step)
         title = f"{mesh} n={n}, uniform, steps={steps}"
 
     counts = Counter(applied)

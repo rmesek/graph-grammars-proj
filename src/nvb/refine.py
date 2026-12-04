@@ -12,13 +12,14 @@ from collections.abc import Callable
 import networkx as nx
 
 from nvb.graph import Bond, Point, T, bonds, distance, neighbour, owner, triangles, vertices
+from nvb.productions.base import Production, Step
 from nvb.productions.p0 import P0, Criterion, contains, everywhere
 from nvb.productions.p1 import P1
 from nvb.productions.p2 import P2
 from nvb.productions.p3 import P3
 from nvb.productions.p4 import P4
 
-type StepHook = Callable[[nx.Graph, str], None]
+type StepHook = Callable[[nx.Graph, Step], None]
 
 _P1 = P1()
 _P2 = P2()
@@ -87,40 +88,41 @@ def refine(
     return applied
 
 
+def _apply(prod: Production, g: nx.Graph, at: int, on_step: StepHook | None) -> bool:
+    if on_step is None:
+        return prod.apply(g, at=at)
+    if (step := prod.apply_step(g, at=at)) is None:
+        return False
+    on_step(g, step)
+    return True
+
+
 def _refine_one(g: nx.Graph, t: int, p0: P0, on_step: StepHook | None) -> list[str]:
-    if not p0.apply(g, at=t):
+    if not _apply(p0, g, t, on_step):
         return []
     applied = ["P0"]
     marked_bonds: list[Bond] = []
-    if on_step is not None:
-        on_step(g, "P0")
 
-    if not _P1.apply(g, at=t):
+    if not _apply(_P1, g, t, on_step):
         _rollback(g, t, marked_bonds)
         raise ValueError(f"cannot start compatibility chain at T{t}: P1 did not apply")
     if (re := _re_bond(g, t)) is not None:
         marked_bonds.append(re)
     applied.append("P1")
-    if on_step is not None:
-        on_step(g, "P1")
 
     stack = [t]
     seen = {t}
     while stack:
         cur = stack[-1]
-        if _P4.apply(g, at=cur):
+        if _apply(_P4, g, cur, on_step):
             applied.append("P4")
-            if on_step is not None:
-                on_step(g, "P4")
             stack.pop()
-        elif _P3.apply(g, at=cur):
+        elif _apply(_P3, g, cur, on_step):
             applied.append("P3")
-            if on_step is not None:
-                on_step(g, "P3")
             stack.pop()
         else:
             nxt = _re_neighbour(g, cur)
-            if nxt is None or nxt in seen or not _P2.apply(g, at=cur):
+            if nxt is None or nxt in seen or not _apply(_P2, g, cur, on_step):
                 _rollback(g, t, marked_bonds)
                 reason = (
                     "refinement-edge cycle (initial mesh must be compatibly divisible)"
@@ -131,8 +133,6 @@ def _refine_one(g: nx.Graph, t: int, p0: P0, on_step: StepHook | None) -> list[s
             if (nxt_re := _re_bond(g, nxt)) is not None:
                 marked_bonds.append(nxt_re)
             applied.append("P2")
-            if on_step is not None:
-                on_step(g, "P2")
             stack.append(nxt)
             seen.add(nxt)
 

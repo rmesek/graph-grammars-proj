@@ -9,6 +9,7 @@ from typer.testing import CliRunner
 from nvb import graph as cg
 from nvb import mesh
 from nvb.cli import app
+from nvb.productions.base import Step
 from nvb.productions.p0 import contains, everywhere
 from nvb.refine import in_circle, refine, refine_triangle
 
@@ -305,9 +306,12 @@ def test_slide_27_compatibility_chain(viz_save):
     new_edges: list[set[frozenset[cg.Point]]] = []
     prev_edges = {frozenset(cg.side(g, b)) for t in cg.triangles(g) for b in cg.bonds(g, t)}
 
-    def record(graph: nx.Graph, prod: str) -> None:
+    recorded_steps: list[Step] = []
+
+    def record(graph: nx.Graph, step: Step) -> None:
         nonlocal prev_edges
-        if prod in ("P3", "P4"):
+        recorded_steps.append(step)
+        if step.production in ("P3", "P4"):
             assert mesh.is_compatible(graph)
             panel = len(panel_counts) + 1
             viz_save(graph, f"panel{panel}")
@@ -322,6 +326,9 @@ def test_slide_27_compatibility_chain(viz_save):
 
     applied = refine_triangle(g, target, on_step=record)
     assert applied == ["P0", "P1", "P2", "P2", "P3", "P3", "P3"]
+    assert [s.production for s in recorded_steps] == applied
+    assert recorded_steps[0] == Step("P0", (target,), ())
+    assert all(len(s.matched) == 2 and len(s.created) == 4 for s in recorded_steps[4:])
     assert panel_counts == [14, 16, 18, 20]
     assert_clean_conforming(g, expected_area=1.0)
 
@@ -411,6 +418,38 @@ def test_cli_refine_point_and_circle(tmp_path):
     assert res_none.exit_code == 0, res_none.output
     assert "triangles: 4 -> 4 (no changes)" in res_none.output
     assert out_none.exists()
+
+
+def test_cli_refine_steps_dir_records_full_p0_p4_derivation(tmp_path):
+    steps_dir = tmp_path / "steps"
+    out = tmp_path / "out.png"
+    res = CliRunner().invoke(
+        app,
+        [
+            "refine",
+            "-n",
+            "1",
+            "--point",
+            "0.3",
+            "0.55",
+            "--steps",
+            "2",
+            "--steps-dir",
+            str(steps_dir),
+            "-o",
+            str(out),
+        ],
+    )
+    assert res.exit_code == 0, res.output
+    assert "triangles: 4 -> 8 (P0=2, P1=2, P2=1, P3=1, P4=2)" in res.output
+    assert "1. P0(" in res.output
+    assert "8. P3(" in res.output
+    pngs = sorted(p.name for p in steps_dir.glob("*.png"))
+    assert len(pngs) == 9
+    assert pngs[0] == "00_init.png"
+    assert any("_P2_" in name for name in pngs)
+    assert any("_P3_" in name for name in pngs)
+    assert any("_P4_" in name for name in pngs)
 
 
 @pytest.mark.parametrize(
