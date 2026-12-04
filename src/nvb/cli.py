@@ -1,9 +1,11 @@
 """Command line interface: ``uv run nvb --help``."""
 
+import math
 from collections import Counter
 from pathlib import Path
 from typing import Annotated
 
+import networkx as nx
 import typer
 
 from nvb import graph as cg
@@ -27,7 +29,7 @@ GraphOpt = Annotated[
 ]
 
 
-def _build_mesh(name: str, n: int):
+def _build_mesh(name: str, n: int) -> nx.Graph:
     if name not in MESHES:
         raise typer.BadParameter(f"unknown mesh: {name!r}; expected one of {', '.join(MESHES)}")
     return MESHES[name](n)
@@ -92,11 +94,14 @@ def refine(
         raise typer.BadParameter("choose at most one of --point, --circle, --at")
     if at is not None and steps != 1:
         raise typer.BadParameter("--at only applies to a single step (--steps 1)")
-    if circle is not None and circle[2] < 0:
-        raise typer.BadParameter("circle radius must be >= 0")
+    if circle is not None and (not math.isfinite(circle[2]) or circle[2] < 0):
+        raise typer.BadParameter("circle radius must be finite and >= 0")
 
     g = _build_mesh(mesh, n)
-    check_compatibly_divisible(g)
+    try:
+        check_compatibly_divisible(g)
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc)) from exc
     before = len(cg.triangles(g))
 
     if at is not None:

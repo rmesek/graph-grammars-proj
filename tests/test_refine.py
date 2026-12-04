@@ -75,22 +75,83 @@ def test_from_triangles_check_compatible_accepts_valid_and_rejects_invalid():
     with pytest.raises(ValueError, match="compatibly divisible"):
         mesh.from_triangles(points, [(0, 1, 2), (0, 2, 3)], [2, 1], check_compatible=True)
 
+    # Hanging-node mesh must also be rejected by check_compatible=True.
+    hn_pts = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0), (0.5, 0.5)]
+    with pytest.raises(ValueError, match="compatibly divisible"):
+        mesh.from_triangles(hn_pts, [(0, 1, 2), (0, 4, 3), (4, 2, 3)], check_compatible=True)
+
+
+def test_from_triangles_validates_refinement_and_manifold_edges():
+    points = [(0.0, 0.0), (1.0, 0.0), (0.5, 1.0), (0.5, -1.0), (0.5, 2.0)]
+    with pytest.raises(ValueError, match="same length"):
+        mesh.from_triangles(points, [(0, 1, 2)], refinement=[])
+    with pytest.raises(ValueError, match="same length"):
+        mesh.from_triangles(points, [(0, 1, 2)], refinement=[1, 2])
+    with pytest.raises(ValueError, match="1..3"):
+        mesh.from_triangles(points, [(0, 1, 2)], refinement=[4])
+    with pytest.raises(ValueError, match="non-manifold"):
+        mesh.from_triangles(points, [(0, 1, 2), (0, 1, 3), (0, 1, 4)])
+
 
 def test_non_compatibly_divisible_meshes_fail_check():
-    for g in (fan_mesh(), pinwheel_cycle_mesh()):
+    for g in (fan_mesh(), pinwheel_cycle_mesh(), hanging_node_mesh()):
         assert not mesh.is_compatibly_divisible(g)
         with pytest.raises(ValueError, match="compatibly divisible"):
             mesh.check_compatibly_divisible(g)
 
+    # Connected RE bond wrongly marked B=1 or non-binary RE=2 must fail.
+    g_bad_b = mesh.square(2)
+    (re,) = [b for b in cg.bonds(g_bad_b, 7) if g_bad_b.nodes[b]["RE"] == 1]
+    g_bad_b.nodes[re]["B"] = 1
+    assert not mesh.is_compatibly_divisible(g_bad_b)
 
-def test_is_compatible_rejects_hanging_node_and_broken_topology():
+    g_bad_re = mesh.square(1)
+    (re1,) = [b for b in cg.bonds(g_bad_re, 0) if g_bad_re.nodes[b]["RE"] == 1]
+    g_bad_re.nodes[re1]["RE"] = 2
+    assert not mesh.is_compatibly_divisible(g_bad_re)
+
+
+def test_is_compatible_rejects_hanging_node_duplicate_degenerate_and_malformed():
     assert not mesh.is_compatible(hanging_node_mesh())
 
+    # Hanging node at large coordinates (1e8) must still be caught.
+    shift = 1e8
+    pts = [(shift + x, shift + y) for x, y in [(0, 0), (1, 0), (1, 1), (0, 1), (0.5, 0.5)]]
+    assert not mesh.is_compatible(mesh.from_triangles(pts, [(0, 1, 2), (0, 4, 3), (4, 2, 3)]))
+
+    # Duplicate / folded triangles sharing an edge on the same side.
+    dup_pts = [(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)]
+    dup = mesh.from_triangles(dup_pts, [(0, 1, 2), (0, 1, 2)])
+    assert not mesh.is_compatible(dup)
+    assert not mesh.is_compatibly_divisible(dup)
+
+    # Degenerate zero-area triangle.
+    degen = mesh.from_triangles([(0.0, 0.0), (1.0, 0.0), (2.0, 0.0)], [(0, 1, 2)])
+    assert not mesh.is_compatible(degen)
+
+    # Broken shared bond-bond edge while B=0.
     g = mesh.square(1)
-    # Break a shared bond-bond edge while leaving B=0 -> inconsistent topology.
     shared = next(e for e in g.edges if all(g.nodes[n]["label"] == cg.BOND for n in e))
     g.remove_edge(*shared)
     assert not mesh.is_compatible(g)
+
+    # Structurally malformed node attributes return False without raising KeyError.
+    malformed = nx.Graph()
+    malformed.add_node(0, label=cg.T)
+    malformed.add_node((0, 1), label=cg.BOND)
+    malformed.add_edge(0, (0, 1))
+    assert not mesh.is_compatible(malformed)
+
+
+def test_is_compatible_handles_small_and_deeply_refined_meshes(triangle):
+    tiny = mesh.from_triangles([(0.0, 0.0), (1e-6, 1e-6), (0.0, 1e-6)], [(0, 1, 2)])
+    assert mesh.is_compatible(tiny)
+    assert mesh.is_compatibly_divisible(tiny)
+
+    g = triangle.copy()
+    refine(g, contains((0.0, 1.0)), steps=40)
+    assert len(cg.triangles(g)) == 41
+    assert_clean_conforming(g, expected_area=0.5)
 
 
 # --- RefineTriangle control & stack unwinding (slides 11, 19, 28) -------------------------
@@ -122,16 +183,36 @@ def test_refine_compatibility_chain_ending_at_boundary(viz_save):
     assert_clean_conforming(g, expected_area=1.0)
 
 
-def test_refine_cycle_raises_value_error():
+def test_refine_cycle_raises_value_error_and_rolls_back():
     g = pinwheel_cycle_mesh()
-    with pytest.raises(ValueError, match="compatibly divisible"):
+    before = g.copy()
+    with pytest.raises(ValueError, match="cycle"):
         refine_triangle(g, 0)
+    assert nx.utils.graphs_equal(g, before)
 
 
-def test_refine_unknown_triangle_raises():
+def test_refine_dirty_graph_rolls_back_own_marks():
+    g = mesh.square(2)
+    (re1,) = [b for b in cg.bonds(g, 1) if g.nodes[b]["RE"] == 1]
+    g.nodes[re1]["BR"] = 1  # pre-existing dirty mark on P3 partner of T7
+    before = g.copy()
+    with pytest.raises(ValueError, match="BR=1"):
+        refine_triangle(g, 7)
+    assert nx.utils.graphs_equal(g, before)
+
+
+def test_refine_triangle_criterion_false_and_unknown_id():
     g = mesh.square(1)
+    before = g.copy()
+    assert refine_triangle(g, 0, criterion=lambda _g, _t: False) == []
+    assert nx.utils.graphs_equal(g, before)
+
     with pytest.raises(ValueError, match="unknown triangle id"):
         refine_triangle(g, 99)
+
+    g.add_node(999, label="not_a_triangle")
+    with pytest.raises(ValueError, match="unknown triangle id"):
+        refine_triangle(g, 999)
 
 
 def test_uniform_refinement_doubles_triangles_without_parallel_deadlock():
@@ -170,15 +251,36 @@ def test_circle_refinement_adapts_local_region(viz_save):
     )
 
 
+def test_point_on_shared_edge_and_vertex_refines_cleanly():
+    for point in [(1.0, 1.0), (1.0, 0.5)]:
+        g = mesh.square(2)
+        applied = refine(g, contains(point), steps=2)
+        assert applied
+        assert_clean_conforming(g, expected_area=4.0)
+
+
+def test_in_circle_detects_edge_crossing_and_zero_radius():
+    g = mesh.from_triangles([(0.0, 0.0), (10.0, 0.0), (5.0, 10.0)], [(0, 1, 2)])
+    # Circle crosses bottom edge without containing center, centroid, or any vertex.
+    assert in_circle((5.0, -0.5), 1.0)(g, 0)
+    assert not in_circle((5.0, -1.5), 1.0)(g, 0)
+    # Zero radius degrades to exact point containment.
+    assert in_circle((5.0, 2.0), 0.0)(g, 0)
+    assert not in_circle((5.0, -0.1), 0.0)(g, 0)
+
+
 def test_steps_zero_and_invalid_parameters():
     g = mesh.square(1)
     before = g.copy()
     assert refine(g, everywhere, steps=0) == []
     assert nx.utils.graphs_equal(g, before)
+    assert refine(g, contains((99.0, 99.0)), steps=10) == []
+    assert nx.utils.graphs_equal(g, before)
     with pytest.raises(ValueError, match="steps"):
         refine(g, everywhere, steps=-1)
-    with pytest.raises(ValueError, match="radius"):
-        in_circle((0.0, 0.0), -0.1)
+    for bad_r in (-0.1, float("nan"), float("inf")):
+        with pytest.raises(ValueError, match="radius"):
+            in_circle((0.0, 0.0), bad_r)
 
 
 # --- slide 14 & slide 27: exact compatibility chain ---------------------------------------
@@ -284,10 +386,31 @@ def test_cli_refine_point_and_circle(tmp_path):
     out_c = tmp_path / "circle.png"
     res_c = CliRunner().invoke(
         app,
-        ["refine", "-n", "4", "--circle", "2.0", "2.0", "0.8", "--steps", "2", "-o", str(out_c)],
+        [
+            "refine",
+            "-n",
+            "4",
+            "--circle",
+            "2.0",
+            "2.0",
+            "0.8",
+            "--steps",
+            "2",
+            "--no-graph",
+            "-o",
+            str(out_c),
+        ],
     )
     assert res_c.exit_code == 0, res_c.output
     assert out_c.exists()
+
+    out_none = tmp_path / "none.png"
+    res_none = CliRunner().invoke(
+        app, ["refine", "-n", "1", "--point", "9.0", "9.0", "--steps", "3", "-o", str(out_none)]
+    )
+    assert res_none.exit_code == 0, res_none.output
+    assert "triangles: 4 -> 4 (no changes)" in res_none.output
+    assert out_none.exists()
 
 
 @pytest.mark.parametrize(
@@ -298,6 +421,10 @@ def test_cli_refine_point_and_circle(tmp_path):
         ["refine", "--at", "999"],
         ["refine", "--mesh", "unknown"],
         ["refine", "--circle", "0.5", "0.5", "-1.0"],
+        ["refine", "--circle", "0.5", "0.5", "nan"],
+        ["draw", "-n", "0"],
+        ["draw", "--mesh", "unknown"],
+        ["apply", "P0", "--mesh", "unknown"],
     ],
 )
 def test_cli_refine_rejects_invalid_options(args, tmp_path):
