@@ -5,8 +5,11 @@ built with ``mesh.from_triangles(..., refinement=...)``. P2 keeps node ids, so t
 graph is compared with ``nx.utils.graphs_equal`` against a hand-built expected graph.
 """
 
+from collections.abc import Sized
+
 import networkx as nx
 import pytest
+from matplotlib.colors import to_hex
 from matplotlib.figure import Figure
 
 from nvb import graph as cg
@@ -122,6 +125,14 @@ def neighbour_other_side_marked() -> nx.Graph:
     return g
 
 
+def neighbour_shared_side_marked() -> nx.Graph:
+    g = pair()
+    shared_on_t1 = cg.neighbour(g, re_bond(g, 0))
+    assert shared_on_t1 is not None
+    g.nodes[shared_on_t1]["BR"] = 1  # BR3 == 1 on T1's shared bond
+    return g
+
+
 def neighbour_re_is_shared_side() -> nx.Graph:
     """RE of T1 is the shared diagonal -> compatibly divisible, a case for P3."""
     return pair((1, 2))
@@ -133,6 +144,7 @@ def neighbour_re_is_shared_side() -> nx.Graph:
         shared_not_marked,
         neighbour_already_marked,
         neighbour_other_side_marked,
+        neighbour_shared_side_marked,
         neighbour_re_is_shared_side,
     ],
 )
@@ -146,13 +158,19 @@ def test_wrong_attributes_are_not_applied(build):
 def test_without_bond_bond_edge_does_not_match():
     g = pair()
     g.remove_edge(re_bond(g, 0), cg.neighbour(g, re_bond(g, 0)))
+    before = g.copy()
     assert not list(P2().matches(g))
+    assert not P2().apply(g)
+    assert nx.utils.graphs_equal(g, before)
 
 
 def test_separate_triangles_do_not_match():
     points = [(0, 0), (1, 0), (0, 1), (2, 0), (3, 0), (2, 1)]
     g = broken(mesh.from_triangles(points, [(0, 1, 2), (3, 4, 5)]), 0)
+    before = g.copy()
     assert not list(P2().matches(g))
+    assert not P2().apply(g)
+    assert nx.utils.graphs_equal(g, before)
 
 
 def test_in_bigger_graph_changes_only_neighbour(viz_save):
@@ -202,7 +220,17 @@ def test_drawing_shows_propagated_mark(viz_save):
     viz_save(g, "before")
     P2().apply(g)
     viz_save(g, "after")
-    assert dashed(g) == 2
+    ax = viz.draw(g, Figure().subplots())
+    fills = [to_hex(p.get_facecolor()) for p in ax.patches]
+    assert fills == [viz.FILL[1], viz.FILL[0]]
+    assert len(ax.lines) == 3 * len(cg.triangles(g)) + g.number_of_edges()
+    assert len(ax.texts) == len(cg.triangles(g))
+    offsets = ax.collections[0].get_offsets()
+    assert isinstance(offsets, Sized) and len(offsets) == g.number_of_nodes()
+    red_dashed = [
+        line for line in ax.lines if line.get_linestyle() == "--" and line.get_color() == "tab:red"
+    ]
+    assert len(red_dashed) == 2
 
 
 def test_registered():

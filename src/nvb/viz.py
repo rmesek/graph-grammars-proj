@@ -109,7 +109,14 @@ def draw(g: nx.Graph, ax: Axes, title: str | None = None, graph: bool | None = N
         pts = vertices(g, t)
         c = (sum(p[0] for p in pts) / 3, sum(p[1] for p in pts) / 3)
         pos[t] = c
-        ax.add_patch(Polygon([_towards(p, c, k) for p in pts], fc=FILL[g.nodes[t]["R"]], ec="none"))
+        ax.add_patch(
+            Polygon(
+                [_towards(p, c, k) for p in pts],
+                fc=FILL.get(g.nodes[t].get("R"), "#cccccc"),
+                ec="none",
+                zorder=0,
+            )
+        )
         if graph:  # id towards the peak (vertex opposite RE): off the node dot and T-bond edges
             re = [g.nodes[b]["index"] for b in bonds(g, t) if g.nodes[b]["RE"]]
             at = _towards(pts[re[0] - 1], c, 0.45) if re else c
@@ -128,7 +135,8 @@ def draw(g: nx.Graph, ax: Axes, title: str | None = None, graph: bool | None = N
             pos[b] = ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)
     if graph:
         for u, v in g.edges:
-            ax.plot(*zip(pos[u], pos[v], strict=True), color="gray", lw=0.7, zorder=1)
+            if u in pos and v in pos:
+                ax.plot(*zip(pos[u], pos[v], strict=True), color="gray", lw=0.7, zorder=1)
         xs, ys = zip(*pos.values(), strict=True) if pos else ((), ())
         ax.scatter(xs, ys, s=12, color="dimgray", zorder=3)
     _legend(ax, graph)
