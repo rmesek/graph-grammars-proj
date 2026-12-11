@@ -34,8 +34,8 @@ class P3(Production):
         )
 
     def transform(self, g: nx.Graph, m: Match) -> None:
-        t0, shared0 = m[0], m[(0, 3)]
-        t1, shared1 = m[1], m[(1, 1)]
+        # Lower parent id first: children are numbered as on part 2 slides 9-11.
+        (t0, shared0), (t1, shared1) = sorted([(m[0], m[(0, 3)]), (m[1], m[(1, 1)])])
 
         children0 = _bisect_parent(g, t0, shared0)
         children1 = _bisect_parent(g, t1, shared1)

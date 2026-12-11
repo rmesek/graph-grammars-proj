@@ -97,6 +97,12 @@ każdy pisze wyłącznie we własnej sekcji (brak konfliktów przy merge'u).
 
 ## Część 2 — Grupa 1
 
+- 2026-12-11 — wywód 1 (slajd 9): siatka startowa `group1-d1` (`src/nvb/derivations/group1.py`),
+  wywód sterownikiem `RefineTriangle` od `T5`
+  (`uv run nvb refine --mesh group1-d1 --at 5 --steps-dir out/group1-d1`), testy
+  `tests/test_group1_d1.py` porównujące każdy graf pośredni ze slajdem (ID, krawędzie, atrybuty,
+  współrzędne). `P3` numeruje dzieci od rodzica z mniejszym ID, jak na slajdach 9–11.
+
 ## Część 2 — Grupa 2
 
 - 2026-12-11 — materiały do części 2 w `docs/` (`NewestVertex_part2.pdf`, `GRUPA1/2/3_Zadanie2.pdf`),
