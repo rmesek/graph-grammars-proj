@@ -12,10 +12,14 @@ import typer
 from nvb import graph as cg
 from nvb import refine as nvb_refine
 from nvb import viz
-from nvb.mesh import MESHES, is_compatible
+from nvb.derivations import load_meshes
+from nvb.mesh import MESHES as _BASE_MESHES
+from nvb.mesh import is_compatible
 from nvb.productions import PRODUCTIONS
 from nvb.productions.base import Step
 from nvb.productions.p0 import contains, everywhere
+
+MESHES = {**_BASE_MESHES, **load_meshes()}
 
 app = typer.Typer(no_args_is_help=True, help="Newest Vertex Bisection as a cp-graph grammar.")
 
