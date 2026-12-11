@@ -12,7 +12,7 @@ import typer
 from nvb import graph as cg
 from nvb import refine as nvb_refine
 from nvb import viz
-from nvb.mesh import MESHES, check_compatibly_divisible
+from nvb.mesh import MESHES, is_compatible
 from nvb.productions import PRODUCTIONS
 from nvb.productions.base import Step
 from nvb.productions.p0 import contains, everywhere
@@ -157,7 +157,10 @@ def refine(
         tuple[float, float, float] | None,
         typer.Option("--circle", "-c", help="Refine triangles overlapping circle (x, y, radius)."),
     ] = None,
-    at: Annotated[int | None, typer.Option(help="Refine a single triangle id.")] = None,
+    at: Annotated[
+        list[int] | None,
+        typer.Option(help="Refine triangle id(s) in order (repeatable)."),
+    ] = None,
     steps_dir: StepsDirOpt = None,
     out: OutOpt = Path("out/refine.png"),
     graph: GraphOpt = None,
@@ -172,12 +175,10 @@ def refine(
         raise typer.BadParameter("circle radius must be finite and >= 0")
 
     g = _build_mesh(mesh, n)
-    try:
-        check_compatibly_divisible(g)
-    except ValueError as exc:
-        raise typer.BadParameter(str(exc)) from exc
-    if at is not None and (at not in g or g.nodes[at].get("label") != cg.T):
-        raise typer.BadParameter(f"unknown triangle id: {at}")
+    if not is_compatible(g):
+        raise typer.BadParameter("initial mesh is not compatible")
+    if at and (at[0] not in g or g.nodes[at[0]].get("label") != cg.T):
+        raise typer.BadParameter(f"unknown triangle id: {at[0]}")
     before = len(cg.triangles(g))
 
     on_step: nvb_refine.StepHook | None = None
@@ -194,21 +195,28 @@ def refine(
 
         on_step = record
 
-    if at is not None:
-        applied = nvb_refine.refine_triangle(g, at, on_step=on_step)
-        title = f"{mesh} n={n}, refine T{at}"
-    elif point is not None:
-        applied = nvb_refine.refine(g, contains(point), steps=steps, on_step=on_step)
-        title = f"{mesh} n={n}, point={point}, steps={steps}"
-    elif circle is not None:
-        cx, cy, r = circle
-        applied = nvb_refine.refine(
-            g, nvb_refine.in_circle((cx, cy), r), steps=steps, on_step=on_step
-        )
-        title = f"{mesh} n={n}, circle=({cx}, {cy}, r={r}), steps={steps}"
-    else:
-        applied = nvb_refine.refine(g, everywhere, steps=steps, on_step=on_step)
-        title = f"{mesh} n={n}, uniform, steps={steps}"
+    try:
+        if at:
+            applied: list[str] = []
+            for tid in at:
+                applied.extend(nvb_refine.refine_triangle(g, tid, on_step=on_step))
+            ids = ", ".join(f"T{tid}" for tid in at)
+            title = f"{mesh} n={n}, refine {ids}"
+        elif point is not None:
+            applied = nvb_refine.refine(g, contains(point), steps=steps, on_step=on_step)
+            title = f"{mesh} n={n}, point={point}, steps={steps}"
+        elif circle is not None:
+            cx, cy, r = circle
+            applied = nvb_refine.refine(
+                g, nvb_refine.in_circle((cx, cy), r), steps=steps, on_step=on_step
+            )
+            title = f"{mesh} n={n}, circle=({cx}, {cy}, r={r}), steps={steps}"
+        else:
+            applied = nvb_refine.refine(g, everywhere, steps=steps, on_step=on_step)
+            title = f"{mesh} n={n}, uniform, steps={steps}"
+    except ValueError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(1) from exc
 
     counts = Counter(applied)
     summary = ", ".join(

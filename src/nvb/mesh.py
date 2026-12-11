@@ -28,17 +28,21 @@ def from_triangles(
     tris: Sequence[tuple[int, int, int]],
     refinement: Sequence[int] | None = None,
     *,
+    start_id: int = 0,
     check_compatible: bool = False,
 ) -> nx.Graph:
     """Build a cp-graph from point coordinates and triangles given as point indices.
 
     ``refinement[k]`` is the bond index (1..3) of the refinement edge of triangle ``k``;
     by default the longest side is used. Shared sides are connected, the rest get ``B=1``.
+    ``start_id`` sets the first assigned triangle id (default ``0``).
     Set ``check_compatible=True`` to require a conforming, compatibly divisible mesh (slide 13).
     """
+    if start_id < 0:
+        raise ValueError("start_id must be >= 0")
     if refinement is not None and len(refinement) != len(tris):
         raise ValueError("refinement must have the same length as tris")
-    g = nx.Graph()
+    g = nx.Graph(next_id=start_id)
     sides: dict[frozenset[int], list[Bond]] = {}
     for k, tri in enumerate(tris):
         pts = [points[v] for v in tri]

@@ -82,6 +82,15 @@ def test_from_triangles_check_compatible_accepts_valid_and_rejects_invalid():
         mesh.from_triangles(hn_pts, [(0, 1, 2), (0, 4, 3), (4, 2, 3)], check_compatible=True)
 
 
+def test_from_triangles_start_id():
+    points = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+    g = mesh.from_triangles(points, [(0, 1, 2), (0, 2, 3)], start_id=1)
+    assert sorted(cg.triangles(g)) == [1, 2]
+    assert g.graph["next_id"] == 3
+    with pytest.raises(ValueError, match="start_id"):
+        mesh.from_triangles(points, [(0, 1, 2)], start_id=-1)
+
+
 def test_from_triangles_validates_refinement_and_manifold_edges():
     points = [(0.0, 0.0), (1.0, 0.0), (0.5, 1.0), (0.5, -1.0), (0.5, 2.0)]
     with pytest.raises(ValueError, match="same length"):
@@ -373,13 +382,68 @@ def test_cli_refine_uniform(tmp_path):
     assert out.read_bytes().startswith(b"\x89PNG")
 
 
-def test_cli_refine_at_single_triangle(tmp_path):
+def test_cli_refine_at_single_and_repeated_triangles(tmp_path):
     out = tmp_path / "at.png"
     res = CliRunner().invoke(app, ["refine", "-n", "2", "--at", "7", "-o", str(out)])
     assert res.exit_code == 0, res.output
     assert "triangles: 16 -> 18" in res.output
     assert "P3=1" in res.output
     assert out.exists()
+
+    steps_dir = tmp_path / "seq"
+    res_seq = CliRunner().invoke(
+        app,
+        [
+            "refine",
+            "-n",
+            "1",
+            "--at",
+            "0",
+            "--at",
+            "4",
+            "--steps-dir",
+            str(steps_dir),
+            "-o",
+            str(tmp_path / "seq.png"),
+        ],
+    )
+    assert res_seq.exit_code == 0, res_seq.output
+    assert "triangles: 4 -> 8 (P0=2, P1=2, P2=1, P3=1, P4=2)" in res_seq.output
+    assert len(list(steps_dir.glob("*.png"))) == 9
+
+    res_bad = CliRunner().invoke(
+        app, ["refine", "-n", "1", "--at", "0", "--at", "999", "-o", str(tmp_path / "bad.png")]
+    )
+    assert res_bad.exit_code == 1
+    assert "unknown triangle id: 999" in res_bad.output
+
+
+def test_cli_refine_accepts_conforming_partially_refined_mesh_and_rejects_cycle(
+    tmp_path, monkeypatch
+):
+    from nvb import cli as cli_mod
+
+    monkeypatch.setitem(cli_mod.MESHES, "fan", lambda _n=1: fan_mesh())
+    monkeypatch.setitem(cli_mod.MESHES, "cycle", lambda _n=1: pinwheel_cycle_mesh())
+    monkeypatch.setitem(cli_mod.MESHES, "hanging", lambda _n=1: hanging_node_mesh())
+
+    res_ok = CliRunner().invoke(
+        app, ["refine", "--mesh", "fan", "--at", "0", "-o", str(tmp_path / "fan.png")]
+    )
+    assert res_ok.exit_code == 0, res_ok.output
+    assert "triangles: 4 -> 9 (P0=1, P1=1, P2=2, P3=2, P4=1)" in res_ok.output
+
+    res_cycle = CliRunner().invoke(
+        app, ["refine", "--mesh", "cycle", "--at", "0", "-o", str(tmp_path / "cycle.png")]
+    )
+    assert res_cycle.exit_code == 1
+    assert "cycle" in res_cycle.output
+
+    res_hang = CliRunner().invoke(
+        app, ["refine", "--mesh", "hanging", "--at", "0", "-o", str(tmp_path / "hang.png")]
+    )
+    assert res_hang.exit_code != 0
+    assert "not compatible" in res_hang.output
 
 
 def test_cli_refine_point_and_circle(tmp_path):
