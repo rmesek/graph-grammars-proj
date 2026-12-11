@@ -109,3 +109,6 @@ każdy pisze wyłącznie we własnej sekcji (brak konfliktów przy merge'u).
   bezkonfliktowy rejestr siatek wywodów (`src/nvb/derivations/__init__.py` + `cli.py`) oraz siatka
   startowa **GRUPA2 - Wywód1** (`group2-d1`, `T1..T7`, slajd 10) w `src/nvb/derivations/group2.py`
   z testami `tests/test_group2_d1.py`.
+- 2026-12-11 — katalog `reports/` na raporty: raport P0 (`reports/p0/`) i raport GRUPA2 - Wywód1
+  (`reports/group2-d1/`, LaTeX + PDF; obrazki z `nvb refine --mesh group2-d1 --at 7 --steps-dir
+  reports/group2-d1/steps`, PDF: `tectonic raport_g2_wywod1.tex` w tym katalogu).
