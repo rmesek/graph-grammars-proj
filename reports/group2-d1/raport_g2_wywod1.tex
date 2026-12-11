@@ -1,0 +1,129 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{fontspec}
+\usepackage[polish]{babel}
+\usepackage[margin=2cm]{geometry}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{subcaption}
+
+\lstset{language=Python, basicstyle=\ttfamily\small, keywordstyle=\color{blue!60!black},
+  commentstyle=\color{gray}, frame=single, framerule=0.3pt, columns=fullflexible,
+  showstringspaces=false, extendedchars=true,
+  literate={ą}{{\k{a}}}1 {ę}{{\k{e}}}1 {ł}{{\l{}}}1 {ń}{{\'n}}1 {ó}{{\'o}}1
+    {ś}{{\'s}}1 {ć}{{\'c}}1 {ż}{{\.z}}1 {ź}{{\'z}}1}
+\captionsetup{font=small}
+
+\title{Część 2 -- Grupa 2, Wywód 1}
+\author{Robert Mesek, Dawid Mularczyk}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section{Wywód}
+
+Siatka startowa ze slajdu 10 (T1--T7), łamiemy T7. P0 i P1 wskazujemy ręcznie, resztę
+produkcji sterownik wykonuje sam.
+
+\begin{lstlisting}[language=bash]
+uv run nvb refine --mesh group2-d1 --at 7 --steps-dir reports/group2-d1/steps
+\end{lstlisting}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{clll}
+\toprule
+Krok & Produkcja & Stos & Co się dzieje \\
+\midrule
+1 & P0(T7) & -- & T7 oznaczony do złamania \\
+2 & P1(T7) & -- & RE trójkąta T7 oznaczony do złamania \\
+3 & P2(T7, T1) & [T7] & RE T7 nie jest RE T1, więc najpierw łamiemy T1 \\
+4 & P3(T1, T2) & [T7, T1] & T1 i T2 mają wspólny RE $\to$ T8--T11 \\
+5 & P3(T7, T9) & [T7] & T7 i T9 mają wspólny RE $\to$ T12--T15 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{0.49\textwidth}\includegraphics[width=\linewidth]{steps/00_init.png}\end{subfigure}
+\begin{subfigure}{0.49\textwidth}\includegraphics[width=\linewidth]{steps/01_P0_T7.png}\end{subfigure}
+\caption{Siatka startowa i P0(T7).}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{0.49\textwidth}\includegraphics[width=\linewidth]{steps/02_P1_T7.png}\end{subfigure}
+\begin{subfigure}{0.49\textwidth}\includegraphics[width=\linewidth]{steps/03_P2_T7_T1.png}\end{subfigure}
+\caption{P1(T7) i P2(T7, T1).}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{subfigure}{0.49\textwidth}\includegraphics[width=\linewidth]{steps/04_P3_T1_T2.png}\end{subfigure}
+\begin{subfigure}{0.49\textwidth}\includegraphics[width=\linewidth]{steps/05_P3_T7_T9.png}\end{subfigure}
+\caption{P3(T1, T2) i P3(T7, T9). Wynik jak na slajdzie 10: T3--T6, T8, T10--T15.}
+\end{figure}
+
+\section{Sterownik}
+
+Funkcja \texttt{refine\_triangle} w \texttt{src/nvb/refine.py}. Po P0 i P1 trójkąt trafia na stos.
+Dla trójkąta z wierzchu stosu próbujemy po kolei:
+\begin{itemize}
+\item \textbf{P4}: RE na brzegu $\to$ łamiemy, zdejmujemy ze stosu;
+\item \textbf{P3}: sąsiad za RE ma ten sam RE $\to$ łamiemy oba, zdejmujemy ze stosu;
+\item \textbf{P2}: w przeciwnym razie oznaczamy RE sąsiada i kładziemy go na stos.
+\end{itemize}
+Kończymy, gdy stos jest pusty. Każdą produkcję zakotwiczamy w trójkącie z wierzchu stosu
+(\texttt{at=cur}), więc nie przeszukujemy całego grafu.
+
+\noindent\begin{minipage}{\linewidth}
+\begin{lstlisting}
+stack = [t]
+seen = {t}
+while stack:
+    cur = stack[-1]
+    if _apply(_P4, g, cur, on_step):
+        stack.pop()
+    elif _apply(_P3, g, cur, on_step):
+        stack.pop()
+    else:
+        nxt = _re_neighbour(g, cur)   # triangle opposite the peak of cur
+        if nxt is None or nxt in seen or not _apply(_P2, g, cur, on_step):
+            ...                       # roll back R/BR, raise error
+        stack.append(nxt)
+        seen.add(nxt)
+\end{lstlisting}
+\end{minipage}
+
+\noindent Jeśli łańcuch wraca do trójkąta, który już był na stosie, siatka nie jest poprawna. Wtedy
+sterownik cofa oznaczenia R i BR i zgłasza błąd.
+
+\section{Odpowiedzi na pytania}
+
+\subsection{Czy zgadzają się grafy pośrednie?}
+Tak, rys.~1--3 odpowiadają kolejnym rysunkom ze slajdu 10.
+
+\subsection{Czy zgadzają się wierzchołki, krawędzie i atrybuty?}
+Tak. Każdy trójkąt ma trzy bondy, w każdym dokładnie jeden RE; po wywodzie R=0 i BR=0
+wszędzie i siatka nie ma wiszących węzłów. Siatkę startową sprawdza test:
+
+\begin{lstlisting}
+assert sorted(cg.triangles(g)) == [1, 2, 3, 4, 5, 6, 7]
+assert _re_partner(g, 1) == (2, True)   # T1, T2 share RE
+assert _re_partner(g, 5) is None        # T5: RE on boundary
+assert g.nodes[_re_bond(g, 5)]["B"] == 1
+assert _re_partner(g, 7) == (1, False)  # T7 -> T1: chain
+\end{lstlisting}
+
+\subsection{Czy grafy powstały przez właściwe produkcje we właściwych miejscach?}
+Tak, kolejność i kotwice produkcji są w tabeli w sekcji~1.
+
+\subsection{Czy napisano sterownik?}
+Tak, sekcja~2.
+
+\end{document}
