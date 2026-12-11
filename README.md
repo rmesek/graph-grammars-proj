@@ -2,7 +2,8 @@
 
 Projekt z Gramatyk Grafowych: adaptacja siatki trójkątnej metodą *newest vertex bisection*,
 zamodelowana produkcjami P0–P4 na grafach kompozycyjnych (cp-grafach).
-Materiały: [NewestVertex.pdf](docs/NewestVertex.pdf) (specyfikacja),
+Materiały: [NewestVertex.pdf](docs/NewestVertex.pdf) (specyfikacja, cz. 1),
+[NewestVertex_part2.pdf](docs/NewestVertex_part2.pdf) (specyfikacja, cz. 2),
 [Lab_CP_grafyS.pdf](docs/Lab_CP_grafyS.pdf) (teoria cp-grafów),
 [30 Years of Newest Vertex Bisection.pdf](docs/30%20Years%20of%20Newest%20Vertex%20Bisection.pdf)
 (publikacja).
@@ -19,11 +20,15 @@ uv run nvb list                                # zarejestrowane produkcje
 uv run nvb apply P0 --at 3                     # stosuje produkcje w T3 -> out/apply.png
 uv run nvb apply P0@0 P1@0 P4@0 --steps-dir out/steps  # wywód z kotwicą per krok i rysunkami
 uv run nvb refine -n 2 -p 0.35 0.4 -s 4        # adaptacja RefineTriangle (P0–P4) -> out/refine.png
+uv run nvb refine --mesh group2-d1 --at 7 --steps-dir out/group2_d1  # wywód Grupy 2 krok po kroku
 uv run pytest --viz                            # testy + rysunki przed/po w out/tests/
 uv run ruff format .
 uv run ruff check --fix .
 uv run ty check
 ```
+
+Siatki wywodów części 2 definiujemy w osobnych modułach `src/nvb/derivations/` (eksport `MESHES`
+rejestruje się automatycznie w `nvb draw|apply|refine --mesh ...`).
 
 ## Wymagania
 

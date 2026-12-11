@@ -94,3 +94,12 @@ każdy pisze wyłącznie we własnej sekcji (brak konfliktów przy merge'u).
   wywodu (`exit 1`).
 
 ## #8 Notebook
+
+## Część 2 — Grupa 1
+
+## Część 2 — Grupa 2
+
+- 2026-12-11 — materiały do części 2 w `docs/` (`NewestVertex_part2.pdf`, `GRUPA1/2/3_Zadanie2.pdf`),
+  bezkonfliktowy rejestr siatek wywodów (`src/nvb/derivations/__init__.py` + `cli.py`) oraz siatka
+  startowa **GRUPA2 - Wywód1** (`group2-d1`, `T1..T7`, slajd 10) w `src/nvb/derivations/group2.py`
+  z testami `tests/test_group2_d1.py`.
