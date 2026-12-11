@@ -4,6 +4,7 @@ LHS: one triangle. Predicate: ``(REFINEMENT CRITERION) and R == 0``. RHS: the sa
 with ``R = 1``; no node, edge or coordinate changes, so the embedding stays untouched.
 """
 
+import math
 from collections.abc import Callable
 
 import networkx as nx
@@ -21,6 +22,8 @@ def everywhere(g: nx.Graph, t: int) -> bool:
 
 def contains(p: Point) -> Criterion:
     """Criterion: triangles containing point ``p`` (boundary included)."""
+    if not (math.isfinite(p[0]) and math.isfinite(p[1])):
+        raise ValueError("point coordinates must be finite")
 
     def criterion(g: nx.Graph, t: int) -> bool:
         a, b, c = vertices(g, t)

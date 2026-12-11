@@ -12,14 +12,24 @@ import typer
 from nvb import graph as cg
 from nvb import refine as nvb_refine
 from nvb import viz
-from nvb.derivations import load_meshes
+from nvb.derivations import MeshBuilder, load_meshes
 from nvb.mesh import MESHES as _BASE_MESHES
 from nvb.mesh import is_compatible
 from nvb.productions import PRODUCTIONS
 from nvb.productions.base import Step
 from nvb.productions.p0 import contains, everywhere
 
-MESHES = {**_BASE_MESHES, **load_meshes()}
+
+def _load_all_meshes() -> dict[str, MeshBuilder]:
+    meshes: dict[str, MeshBuilder] = dict(_BASE_MESHES)
+    for name, builder in load_meshes().items():
+        if name in meshes:
+            raise ValueError(f"derivation mesh collides with built-in mesh: {name!r}")
+        meshes[name] = builder
+    return meshes
+
+
+MESHES = _load_all_meshes()
 
 app = typer.Typer(no_args_is_help=True, help="Newest Vertex Bisection as a cp-graph grammar.")
 
@@ -39,10 +49,21 @@ GraphOpt = Annotated[
 ]
 
 
+def _mesh_label(name: str, n: int) -> str:
+    return f"{name} n={n}" if name in _BASE_MESHES else name
+
+
 def _build_mesh(name: str, n: int) -> nx.Graph:
     if name not in MESHES:
         raise typer.BadParameter(f"unknown mesh: {name!r}; expected one of {', '.join(MESHES)}")
     return MESHES[name](n)
+
+
+def _validate_paths(out: Path, steps_dir: Path | None) -> None:
+    if out.exists() and out.is_dir():
+        raise typer.BadParameter(f"output path is a directory: {out}")
+    if steps_dir is not None and steps_dir.exists() and not steps_dir.is_dir():
+        raise typer.BadParameter(f"steps-dir is not a directory: {steps_dir}")
 
 
 def _parse_step(token: str, default_at: int | None) -> tuple[str, int | None]:
@@ -103,7 +124,8 @@ def draw(
     graph: GraphOpt = None,
 ) -> None:
     """Draw an initial mesh with its cp-graph."""
-    typer.echo(viz.save(_build_mesh(mesh, n), out, title=f"{mesh} n={n}", graph=graph))
+    _validate_paths(out, None)
+    typer.echo(viz.save(_build_mesh(mesh, n), out, title=_mesh_label(mesh, n), graph=graph))
 
 
 @app.command()
@@ -116,36 +138,43 @@ def apply(
     n: SizeOpt = 1,
     at: Annotated[
         int | None,
-        typer.Option(help="Default anchor triangle id when omitted from a step."),
+        typer.Option(min=0, help="Default anchor triangle id when omitted from a step."),
     ] = None,
     steps_dir: StepsDirOpt = None,
     out: OutOpt = Path("out/apply.png"),
     graph: GraphOpt = None,
 ) -> None:
     """Apply productions to an initial mesh and draw the result."""
+    _validate_paths(out, steps_dir)
     parsed = [_parse_step(token, at) for token in names]
     g = _build_mesh(mesh, n)
+    label = _mesh_label(mesh, n)
     width = max(2, len(str(len(parsed))))
     if steps_dir is not None:
         _prepare_steps_dir(steps_dir)
         viz.save(
             g,
             steps_dir / f"{0:0{width}d}_init.png",
-            title=f"0. init ({mesh} n={n})",
+            title=f"0. init ({label})",
             graph=graph,
         )
     for idx, (name, step_at) in enumerate(parsed, 1):
         step = PRODUCTIONS[name].apply_step(g, step_at)
         if step is None:
             where = f" (at T{step_at})" if step_at is not None else ""
-            typer.echo(f"{name}: no match{where}")
+            typer.echo(f"{name}: no match{where}", err=True)
             raise typer.Exit(code=1)
         lhs = ", ".join(f"T{t}" for t in step.matched)
         rhs = f" -> {', '.join(f'T{t}' for t in step.created)}" if step.created else ""
         typer.echo(f"{step.production}: applied ({lhs}{rhs})")
         if steps_dir is not None:
             _save_step_image(g, steps_dir, idx, width, step, graph)
-    typer.echo(viz.save(g, out, title=" -> ".join(names), graph=graph))
+    title = (
+        " -> ".join(names)
+        if len(names) <= 6
+        else f"{names[0]} -> ... -> {names[-1]} ({len(names)} steps)"
+    )
+    typer.echo(viz.save(g, out, title=title, graph=graph))
 
 
 @app.command()
@@ -170,13 +199,18 @@ def refine(
     graph: GraphOpt = None,
 ) -> None:
     """Refine a mesh with P0-P4 (RefineTriangle) and draw the result."""
+    _validate_paths(out, steps_dir)
     chosen = sum(opt is not None for opt in (point, circle, at))
     if chosen > 1:
         raise typer.BadParameter("choose at most one of --point, --circle, --at")
     if at is not None and steps != 1:
         raise typer.BadParameter("--at only applies to a single step (--steps 1)")
-    if circle is not None and (not math.isfinite(circle[2]) or circle[2] < 0):
-        raise typer.BadParameter("circle radius must be finite and >= 0")
+    if at is not None and any(tid < 0 for tid in at):
+        raise typer.BadParameter("triangle id must be >= 0")
+    if point is not None and not all(math.isfinite(v) for v in point):
+        raise typer.BadParameter("point coordinates must be finite")
+    if circle is not None and (not all(math.isfinite(v) for v in circle) or circle[2] < 0):
+        raise typer.BadParameter("circle center and radius must be finite, with radius >= 0")
 
     g = _build_mesh(mesh, n)
     if not is_compatible(g):
@@ -184,18 +218,31 @@ def refine(
     if at and (at[0] not in g or g.nodes[at[0]].get("label") != cg.T):
         raise typer.BadParameter(f"unknown triangle id: {at[0]}")
     before = len(cg.triangles(g))
+    label = _mesh_label(mesh, n)
+
+    init_snap = g.copy() if steps_dir is not None else None
+    steps_dir_ready = False
+    step_idx = 0
+
+    def ensure_init_image() -> None:
+        nonlocal steps_dir_ready
+        if steps_dir is None or steps_dir_ready or init_snap is None:
+            return
+        _prepare_steps_dir(steps_dir)
+        viz.save(init_snap, steps_dir / "00_init.png", title=f"0. init ({label})", graph=graph)
+        steps_dir_ready = True
 
     on_step: nvb_refine.StepHook | None = None
-    if steps_dir is not None:
-        _prepare_steps_dir(steps_dir)
-        viz.save(g, steps_dir / "00_init.png", title=f"0. init ({mesh} n={n})", graph=graph)
-        step_idx = 0
+    if steps_dir is not None or at:
 
         def record(cur_g: nx.Graph, step: Step) -> None:
             nonlocal step_idx
+            if steps_dir is not None:
+                ensure_init_image()
             step_idx += 1
             typer.echo(f"{step_idx}. {step}")
-            _save_step_image(cur_g, steps_dir, step_idx, 2, step, graph)
+            if steps_dir is not None:
+                _save_step_image(cur_g, steps_dir, step_idx, 2, step, graph)
 
         on_step = record
 
@@ -205,22 +252,25 @@ def refine(
             for tid in at:
                 applied.extend(nvb_refine.refine_triangle(g, tid, on_step=on_step))
             ids = ", ".join(f"T{tid}" for tid in at)
-            title = f"{mesh} n={n}, refine {ids}"
+            title = f"{label}, refine {ids}"
         elif point is not None:
             applied = nvb_refine.refine(g, contains(point), steps=steps, on_step=on_step)
-            title = f"{mesh} n={n}, point={point}, steps={steps}"
+            title = f"{label}, point={point}, steps={steps}"
         elif circle is not None:
             cx, cy, r = circle
             applied = nvb_refine.refine(
                 g, nvb_refine.in_circle((cx, cy), r), steps=steps, on_step=on_step
             )
-            title = f"{mesh} n={n}, circle=({cx}, {cy}, r={r}), steps={steps}"
+            title = f"{label}, circle=({cx}, {cy}, r={r}), steps={steps}"
         else:
             applied = nvb_refine.refine(g, everywhere, steps=steps, on_step=on_step)
-            title = f"{mesh} n={n}, uniform, steps={steps}"
+            title = f"{label}, uniform, steps={steps}"
     except ValueError as exc:
         typer.echo(str(exc), err=True)
         raise typer.Exit(1) from exc
+
+    if steps_dir is not None:
+        ensure_init_image()
 
     counts = Counter(applied)
     summary = ", ".join(

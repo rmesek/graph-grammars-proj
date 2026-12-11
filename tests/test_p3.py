@@ -210,6 +210,23 @@ def test_in_bigger_graph_rewires_embedding_and_keeps_rest_intact(anchor, viz_sav
     assert_conforming_mesh(g, 4.0)
 
 
+def test_in_bigger_graph_numbers_lower_parent_id_first():
+    """P3 bisects the lower-id parent first (convention relied on by part 2 slides 9-11)."""
+    g = mesh.square(2)  # T7 (marked) and T1 (mate) share RE; T1 < T7
+    g.nodes[7]["R"] = 1
+    g.nodes[re_bond(g, 7)]["BR"] = 1
+    t1_verts = set(cg.vertices(g, 1))
+    t7_verts = set(cg.vertices(g, 7))
+
+    step = P3().apply_step(g, at=7)
+    assert step is not None and step.created == (16, 17, 18, 19)
+    # T16, T17 come from T1 (share 2 vertices with T1); T18, T19 come from T7.
+    for c in (16, 17):
+        assert len(set(cg.vertices(g, c)) & t1_verts) == 2
+    for c in (18, 19):
+        assert len(set(cg.vertices(g, c)) & t7_verts) == 2
+
+
 def test_wrong_anchor_in_bigger_graph_does_not_apply():
     g = mesh.square(2)
     g.nodes[7]["R"] = 1

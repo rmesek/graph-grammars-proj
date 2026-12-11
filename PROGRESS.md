@@ -40,6 +40,13 @@ każdy pisze wyłącznie we własnej sekcji (brak konfliktów przy merge'u).
   wypisywanie dopasowanych/utworzonych ID oraz wyjście z kodem `1` przy `no match` w `cli.py`.
 - 2026-12-04 — czyszczenie starych PNG kroków w `--steps-dir` (bez ruszania innych plików) oraz
   aktualizacja komentarza `pytest --viz` w `README.md`.
+- 2026-12-11 — porządki po niezależnym audycie przed Zadaniem 2: walidacja `NaN`/`inf`,
+  zdegenerowanych trójkątów i `bool` w `mesh.py`/`p0.py`/`refine.py`; transakcyjny `on_step`
+  (brak częściowych PNG przy rollbacku) i jawny błąd dla brudnego `R=1` w `refine.py`; `O(1)`
+  `apply_step` w `base.py`; ochrona przed kolizją nazw w `derivations/`; skalowanie etykiet i
+  kropek dla małych trójkątów (`g=4/5`) oraz `dpi=150` w `viz.py`; czysta obsługa `--at`,
+  wypisywanie kroków bez `--steps-dir` i tytuły bez `n=1` dla siatek wywodów w `cli.py`; testy
+  regresyjne (`test_group2_d1`, `test_refine`, `test_viz_cli`, `test_p3`) i aktualizacja dokumentacji.
 
 ## #2 P0
 

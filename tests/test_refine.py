@@ -101,6 +101,10 @@ def test_from_triangles_validates_refinement_and_manifold_edges():
         mesh.from_triangles(points, [(0, 1, 2)], refinement=[4])
     with pytest.raises(ValueError, match="non-manifold"):
         mesh.from_triangles(points, [(0, 1, 2), (0, 1, 3), (0, 1, 4)])
+    with pytest.raises(ValueError, match="distinct vertex indices"):
+        mesh.from_triangles(points, [(0, 0, 1)])
+    with pytest.raises(ValueError, match="finite"):
+        mesh.from_triangles([(float("nan"), 0.0), (1.0, 0.0), (0.0, 1.0)], [(0, 1, 2)])
 
 
 def test_non_compatibly_divisible_meshes_fail_check():
@@ -145,12 +149,27 @@ def test_is_compatible_rejects_hanging_node_duplicate_degenerate_and_malformed()
     g.remove_edge(*shared)
     assert not mesh.is_compatible(g)
 
-    # Structurally malformed node attributes return False without raising KeyError.
+    # Structurally malformed node attributes return False without raising KeyError/TypeError.
     malformed = nx.Graph()
     malformed.add_node(0, label=cg.T)
     malformed.add_node((0, 1), label=cg.BOND)
     malformed.add_edge(0, (0, 1))
     assert not mesh.is_compatible(malformed)
+
+    # Empty graph, NaN/inf coordinates, non-tuple P1, and bool flags must all fail cleanly.
+    assert not mesh.is_compatible(nx.Graph())
+    g_nan = mesh.square(1)
+    g_nan.nodes[0]["P1"] = (float("nan"), 0.0)
+    assert not mesh.is_compatible(g_nan)
+    assert not mesh.is_compatibly_divisible(g_nan)
+
+    g_bad_pt = mesh.square(1)
+    g_bad_pt.nodes[0]["P1"] = None
+    assert not mesh.is_compatible(g_bad_pt)
+
+    g_bool = mesh.square(1)
+    g_bool.nodes[0]["R"] = True
+    assert not mesh.is_compatible(g_bool)
 
 
 def test_is_compatible_handles_small_and_deeply_refined_meshes(triangle):
@@ -196,9 +215,11 @@ def test_refine_compatibility_chain_ending_at_boundary(viz_save):
 def test_refine_cycle_raises_value_error_and_rolls_back():
     g = pinwheel_cycle_mesh()
     before = g.copy()
+    seen_steps: list[Step] = []
     with pytest.raises(ValueError, match="cycle"):
-        refine_triangle(g, 0)
+        refine_triangle(g, 0, on_step=lambda _g, s: seen_steps.append(s))
     assert nx.utils.graphs_equal(g, before)
+    assert seen_steps == []
 
 
 def test_refine_dirty_graph_rolls_back_own_marks():
@@ -206,9 +227,19 @@ def test_refine_dirty_graph_rolls_back_own_marks():
     (re1,) = [b for b in cg.bonds(g, 1) if g.nodes[b]["RE"] == 1]
     g.nodes[re1]["BR"] = 1  # pre-existing dirty mark on P3 partner of T7
     before = g.copy()
+    seen_steps: list[Step] = []
     with pytest.raises(ValueError, match="BR=1"):
-        refine_triangle(g, 7)
+        refine_triangle(g, 7, on_step=lambda _g, s: seen_steps.append(s))
     assert nx.utils.graphs_equal(g, before)
+    assert seen_steps == []
+
+    # Pre-existing R=1 mark must also raise rather than silently returning [].
+    g_r1 = mesh.square(1)
+    g_r1.nodes[0]["R"] = 1
+    before_r1 = g_r1.copy()
+    with pytest.raises(ValueError, match="R=1"):
+        refine_triangle(g_r1, 0)
+    assert nx.utils.graphs_equal(g_r1, before_r1)
 
 
 def test_refine_triangle_criterion_false_and_unknown_id():
@@ -291,6 +322,10 @@ def test_steps_zero_and_invalid_parameters():
     for bad_r in (-0.1, float("nan"), float("inf")):
         with pytest.raises(ValueError, match="radius"):
             in_circle((0.0, 0.0), bad_r)
+    with pytest.raises(ValueError, match="finite"):
+        in_circle((float("nan"), 0.0), 1.0)
+    with pytest.raises(ValueError, match="finite"):
+        contains((float("inf"), 0.0))
 
 
 # --- slide 14 & slide 27: exact compatibility chain ---------------------------------------
@@ -386,6 +421,7 @@ def test_cli_refine_at_single_and_repeated_triangles(tmp_path):
     out = tmp_path / "at.png"
     res = CliRunner().invoke(app, ["refine", "-n", "2", "--at", "7", "-o", str(out)])
     assert res.exit_code == 0, res.output
+    assert "1. P0(T7)" in res.output
     assert "triangles: 16 -> 18" in res.output
     assert "P3=1" in res.output
     assert out.exists()
@@ -401,6 +437,8 @@ def test_cli_refine_at_single_and_repeated_triangles(tmp_path):
             "0",
             "--at",
             "4",
+            "--at",
+            "8",
             "--steps-dir",
             str(steps_dir),
             "-o",
@@ -408,8 +446,24 @@ def test_cli_refine_at_single_and_repeated_triangles(tmp_path):
         ],
     )
     assert res_seq.exit_code == 0, res_seq.output
-    assert "triangles: 4 -> 8 (P0=2, P1=2, P2=1, P3=1, P4=2)" in res_seq.output
-    assert len(list(steps_dir.glob("*.png"))) == 9
+    assert "triangles: 4 -> 13 (P0=3, P1=3, P2=3, P3=3, P4=3)" in res_seq.output
+    assert len(list(steps_dir.glob("*.png"))) == 16
+
+    # Re-running into the same --steps-dir with fewer steps clears stale step PNGs only.
+    keep = steps_dir / "keep.png"
+    keep.write_bytes(b"keep")
+    res_short = CliRunner().invoke(
+        app,
+        ["refine", "-n", "1", "--at", "0", "--steps-dir", str(steps_dir), "-o", str(out)],
+    )
+    assert res_short.exit_code == 0, res_short.output
+    assert sorted(p.name for p in steps_dir.iterdir()) == [
+        "00_init.png",
+        "01_P0_T0.png",
+        "02_P1_T0.png",
+        "03_P4_T0.png",
+        "keep.png",
+    ]
 
     res_bad = CliRunner().invoke(
         app, ["refine", "-n", "1", "--at", "0", "--at", "999", "-o", str(tmp_path / "bad.png")]
@@ -433,11 +487,24 @@ def test_cli_refine_accepts_conforming_partially_refined_mesh_and_rejects_cycle(
     assert res_ok.exit_code == 0, res_ok.output
     assert "triangles: 4 -> 9 (P0=1, P1=1, P2=2, P3=2, P4=1)" in res_ok.output
 
+    cycle_steps = tmp_path / "cycle_steps"
     res_cycle = CliRunner().invoke(
-        app, ["refine", "--mesh", "cycle", "--at", "0", "-o", str(tmp_path / "cycle.png")]
+        app,
+        [
+            "refine",
+            "--mesh",
+            "cycle",
+            "--at",
+            "0",
+            "--steps-dir",
+            str(cycle_steps),
+            "-o",
+            str(tmp_path / "cycle.png"),
+        ],
     )
     assert res_cycle.exit_code == 1
     assert "cycle" in res_cycle.output
+    assert not cycle_steps.exists()
 
     res_hang = CliRunner().invoke(
         app, ["refine", "--mesh", "hanging", "--at", "0", "-o", str(tmp_path / "hang.png")]
@@ -522,9 +589,13 @@ def test_cli_refine_steps_dir_records_full_p0_p4_derivation(tmp_path):
         ["refine", "--point", "0.5", "0.5", "--at", "0"],
         ["refine", "--at", "0", "--steps", "2"],
         ["refine", "--at", "999"],
+        ["refine", "--at", "0", "--at", "-1"],
         ["refine", "--mesh", "unknown"],
+        ["refine", "--point", "nan", "0.5"],
+        ["refine", "--circle", "nan", "0.5", "1.0"],
         ["refine", "--circle", "0.5", "0.5", "-1.0"],
         ["refine", "--circle", "0.5", "0.5", "nan"],
+        ["apply", "P0", "--at", "-1"],
         ["draw", "-n", "0"],
         ["draw", "--mesh", "unknown"],
         ["apply", "P0", "--mesh", "unknown"],

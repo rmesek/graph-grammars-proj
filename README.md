@@ -21,6 +21,7 @@ uv run nvb apply P0 --at 3                     # stosuje produkcje w T3 -> out/a
 uv run nvb apply P0@0 P1@0 P4@0 --steps-dir out/steps  # wywód z kotwicą per krok i rysunkami
 uv run nvb refine -n 2 -p 0.35 0.4 -s 4        # adaptacja RefineTriangle (P0–P4) -> out/refine.png
 uv run nvb refine --mesh group2-d1 --at 7 --steps-dir out/group2_d1  # wywód Grupy 2 krok po kroku
+uv run nvb refine -n 1 --at 0 --at 4 --steps-dir out/seq             # kolejne adaptacje (--at powtarzalne)
 uv run pytest --viz                            # testy + rysunki przed/po w out/tests/
 uv run ruff format .
 uv run ruff check --fix .
@@ -96,7 +97,6 @@ Produkcje dziedziczą po `Production` (`src/nvb/productions/base.py`) i używaj�
 Wzorzec kodu i testów: `src/nvb/productions/p0.py` i `tests/test_p0.py`. W testach P0–P2 cały
 graf najprościej porównać przez `nx.utils.graphs_equal(g, expected)`, a w P3–P4 (gdzie nowe
 trójkąty dostają nowe ID) przez `nx.is_isomorphic(g, expected, node_match=operator.eq)`.
-Test CLI (`nvb apply`) nie jest wymagany dla P2–P4 (do uruchomienia z CLI potrzebują P1).
 
 ## Workflow zespołu
 

@@ -10,7 +10,7 @@ uv sync
 uv run ruff format . && uv run ruff check --fix .
 uv run ty check
 uv run pytest            # add --viz to write before/after PNGs to out/tests/
-uv run nvb --help        # draw | list | apply
+uv run nvb --help        # draw | list | apply | refine
 ```
 
 All four (format, lint, type check, tests) must pass before a commit; CI runs the same.
@@ -29,7 +29,12 @@ All four (format, lint, type check, tests) must pass before a commit; CI runs th
 - `graph.bisect(vertices, ref)` gives both children (Calculate1/2): newest vertex = midpoint
   of the refinement edge; child bond 1 = new refinement edge. Use it in P3 and P4 (in P3,
   pair shared-edge halves by `set(side(g, ...))`, not child index 0/1).
-- `nvb.mesh` initial meshes, `nvb.viz` matplotlib drawing, `nvb.cli` typer CLI.
+- `nvb.refine` — `RefineTriangle` stack driver over P0–P4 (`refine`, `refine_triangle`,
+  `in_circle`), anchored per step.
+- `nvb.derivations` — per-group Part 2 meshes (`MESHES` auto-discovered by CLI); reports live
+  in `reports/`.
+- `nvb.mesh` initial meshes and conformity checks (`is_compatible`, `is_compatibly_divisible`),
+  `nvb.viz` matplotlib drawing, `nvb.cli` typer CLI.
 
 ## Adding production PN
 

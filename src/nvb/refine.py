@@ -29,6 +29,8 @@ _P4 = P4()
 
 def in_circle(center: Point, radius: float) -> Criterion:
     """Criterion: triangles intersecting the closed disk of ``radius`` around ``center``."""
+    if not (math.isfinite(center[0]) and math.isfinite(center[1])):
+        raise ValueError("center coordinates must be finite")
     if not math.isfinite(radius) or radius < 0:
         raise ValueError("radius must be finite and >= 0")
     inside = contains(center)
@@ -88,53 +90,89 @@ def refine(
     return applied
 
 
-def _apply(prod: Production, g: nx.Graph, at: int, on_step: StepHook | None) -> bool:
+def _apply(
+    prod: Production,
+    g: nx.Graph,
+    at: int,
+    on_step: StepHook | None,
+    pending: list[tuple[nx.Graph, Step]] | None = None,
+) -> bool:
     if on_step is None:
         return prod.apply(g, at=at)
     if (step := prod.apply_step(g, at=at)) is None:
         return False
-    on_step(g, step)
+    if pending is not None:
+        pending.append((g.copy(), step))
+    else:
+        on_step(g, step)
     return True
 
 
+def _flush(pending: list[tuple[nx.Graph, Step]], on_step: StepHook | None) -> None:
+    if on_step is not None:
+        for snap, step in pending:
+            on_step(snap, step)
+    pending.clear()
+
+
 def _refine_one(g: nx.Graph, t: int, p0: P0, on_step: StepHook | None) -> list[str]:
-    if not _apply(p0, g, t, on_step):
+    if g.nodes[t]["R"] != 0:
+        raise ValueError(f"cannot refine T{t}: pre-existing R=1 mark")
+
+    # Buffer marking-phase snapshots until the first bisection succeeds, so a rolled-back
+    # cycle or dirty mark never fires on_step (or writes partial PNGs).
+    pending: list[tuple[nx.Graph, Step]] = []
+    if not _apply(p0, g, t, on_step, pending):
         return []
     applied = ["P0"]
     marked_bonds: list[Bond] = []
 
-    if not _apply(_P1, g, t, on_step):
+    if not _apply(_P1, g, t, on_step, pending):
         _rollback(g, t, marked_bonds)
         raise ValueError(f"cannot start compatibility chain at T{t}: P1 did not apply")
-    if (re := _re_bond(g, t)) is not None:
-        marked_bonds.append(re)
+    marked_bonds.extend(b for b in bonds(g, t) if g.nodes[b]["BR"] == 1)
     applied.append("P1")
 
     stack = [t]
     seen = {t}
     while stack:
         cur = stack[-1]
-        if _apply(_P4, g, cur, on_step):
-            applied.append("P4")
-            stack.pop()
-        elif _apply(_P3, g, cur, on_step):
-            applied.append("P3")
-            stack.pop()
+        if on_step is None:
+            if _P4.apply(g, at=cur):
+                applied.append("P4")
+                stack.pop()
+                continue
+            if _P3.apply(g, at=cur):
+                applied.append("P3")
+                stack.pop()
+                continue
         else:
-            nxt = _re_neighbour(g, cur)
-            if nxt is None or nxt in seen or not _apply(_P2, g, cur, on_step):
-                _rollback(g, t, marked_bonds)
-                reason = (
-                    "refinement-edge cycle (initial mesh must be compatibly divisible)"
-                    if nxt in seen
-                    else "pre-existing BR=1 mark or invalid mesh state"
-                )
-                raise ValueError(f"cannot complete compatibility chain at T{cur}: {reason}")
-            if (nxt_re := _re_bond(g, nxt)) is not None:
-                marked_bonds.append(nxt_re)
-            applied.append("P2")
-            stack.append(nxt)
-            seen.add(nxt)
+            if (step := _P4.apply_step(g, at=cur)) is not None:
+                _flush(pending, on_step)
+                on_step(g, step)
+                applied.append("P4")
+                stack.pop()
+                continue
+            if (step := _P3.apply_step(g, at=cur)) is not None:
+                _flush(pending, on_step)
+                on_step(g, step)
+                applied.append("P3")
+                stack.pop()
+                continue
+
+        nxt = _re_neighbour(g, cur)
+        if nxt is None or nxt in seen or not _apply(_P2, g, cur, on_step, pending):
+            _rollback(g, t, marked_bonds)
+            reason = (
+                "refinement-edge cycle (initial mesh must be compatibly divisible)"
+                if nxt in seen
+                else "pre-existing BR=1 mark or invalid mesh state"
+            )
+            raise ValueError(f"cannot complete compatibility chain at T{cur}: {reason}")
+        marked_bonds.extend(b for b in bonds(g, nxt) if g.nodes[b]["BR"] == 1)
+        applied.append("P2")
+        stack.append(nxt)
+        seen.add(nxt)
 
     return applied
 
