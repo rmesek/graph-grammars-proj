@@ -79,4 +79,18 @@ każdy pisze wyłącznie we własnej sekcji (brak konfliktów przy merge'u).
 
 ## #7 Aplikacja (RefineTriangle)
 
+- 2026-12-04 — sterowanie `RefineTriangle` (`src/nvb/refine.py`: `refine`, `refine_triangle`,
+  `in_circle`) stosujące P0 po jednym elemencie i łańcuch zgodności P1–P4 na stosie z
+  kotwiczeniem `at=...`; walidacja `is_compatibly_divisible` / `check_compatibly_divisible` i
+  sprawdzenie zgodności siatki (brak wiszących węzłów) `is_compatible` w `src/nvb/mesh.py`;
+  komenda `nvb refine` w `src/nvb/cli.py` (`--steps`, `--point`, `--circle`, `--at`,
+  `--steps-dir`); `on_step` przekazuje rekord `Step(production, matched, created)`; testy
+  `tests/test_refine.py` (inwariant zgodności, odtworzenie przykładu ze slajdu 27 z rysunkami,
+  siatka 10k trójkątów, CLI).
+
+- 2026-12-11 — przygotowanie sterownika i CLI pod część 2: `start_id` w `mesh.from_triangles`,
+  walidacja zgodności siatki (`is_compatible`) w `nvb refine` (dopuszczająca częściowo
+  podzielone acykliczne siatki startowe), powtarzalne `--at` oraz czytelna obsługa błędów
+  wywodu (`exit 1`).
+
 ## #8 Notebook
