@@ -7,6 +7,7 @@ thick side = ``B``, explained by a grouped legend below light coordinate axes. B
 (slide 27) are drawn without the cp-graph (ids, bond nodes, edges), which would be unreadable.
 """
 
+import math
 from pathlib import Path
 
 import networkx as nx
@@ -18,7 +19,7 @@ from matplotlib.patches import Patch, Polygon
 from matplotlib.text import Text
 from matplotlib.ticker import MaxNLocator
 
-from nvb.graph import Point, bonds, side, triangles, vertices
+from nvb.graph import Point, Vertices, bonds, distance, side, triangles, vertices
 
 SHRINK = 0.8
 GRAPH_LIMIT = 64  # default: draw the cp-graph only up to this many triangles
@@ -30,6 +31,15 @@ GRID_COLOR = "#e3e7ec"
 
 def _towards(p: Point, c: Point, k: float) -> Point:
     return c[0] + k * (p[0] - c[0]), c[1] + k * (p[1] - c[1])
+
+
+def _inradius(pts: Vertices) -> float:
+    a, b, c = pts
+    perim = distance(a, b) + distance(b, c) + distance(c, a)
+    if perim <= 0:
+        return 0.0
+    area2 = abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]))
+    return area2 / perim
 
 
 class _IdSample:
@@ -75,7 +85,7 @@ def _legend(ax: Axes, graph: bool) -> None:
         Line2D([], [], color="tab:red", ls="--", label="BR==1 (edge to be broken)"),  # BR is on RE
     ]
     # Columns are filled top to bottom, so pad the left one to keep each group in its column.
-    left += [Patch(fc="none", ec="none", label="")] * (len(right) - len(left))
+    left += [Patch(fc="none", ec="none", label="")] * max(0, len(right) - len(left))
     handles = left + right
     ax.legend(
         handles=handles,
@@ -101,14 +111,26 @@ def _light_axes(ax: Axes) -> None:
 
 def draw(g: nx.Graph, ax: Axes, title: str | None = None, graph: bool | None = None) -> Axes:
     """Draw the mesh with attributes; ``graph`` (default: small meshes only) adds the cp-graph."""
+    tris = triangles(g)
     if graph is None:
-        graph = len(triangles(g)) <= GRAPH_LIMIT
+        graph = len(tris) <= GRAPH_LIMIT
     k, lw = (SHRINK, 1.0) if graph else (0.9, 0.4)
+    all_pts = [p for t in tris for p in vertices(g, t)]
+    if all_pts:
+        xs_all = [p[0] for p in all_pts]
+        ys_all = [p[1] for p in all_pts]
+        span = max(max(xs_all) - min(xs_all), max(ys_all) - min(ys_all), 1e-12)
+    else:
+        span = 1.0
     pos: dict = {}
-    for t in triangles(g):
+    node_sizes: dict = {}
+    for t in tris:
         pts = vertices(g, t)
         c = (sum(p[0] for p in pts) / 3, sum(p[1] for p in pts) / 3)
         pos[t] = c
+        rel_r = _inradius(pts) / span
+        dot_s = max(3.5, min(12.0, 12.0 * (rel_r / 0.075)))
+        node_sizes[t] = dot_s
         ax.add_patch(
             Polygon(
                 [_towards(p, c, k) for p in pts],
@@ -119,8 +141,11 @@ def draw(g: nx.Graph, ax: Axes, title: str | None = None, graph: bool | None = N
         )
         if graph:  # id towards the peak (vertex opposite RE): off the node dot and T-bond edges
             re = [g.nodes[b]["index"] for b in bonds(g, t) if g.nodes[b]["RE"]]
-            at = _towards(pts[re[0] - 1], c, 0.45) if re else c
-            ax.text(*at, f"T{t}", ha="center", va="center", fontsize=7, color=ID_COLOR, zorder=4)
+            at = _towards(pts[re[0] - 1], c, 0.36) if re else c
+            fontsize = max(4.5, min(7.0, 7.0 * (math.pow(max(rel_r, 1e-6) / 0.075, 0.7))))
+            ax.text(
+                *at, f"T{t}", ha="center", va="center", fontsize=fontsize, color=ID_COLOR, zorder=4
+            )
         for b in bonds(g, t):
             d = g.nodes[b]
             p, q = (_towards(v, c, k) for v in side(g, b))
@@ -133,12 +158,14 @@ def draw(g: nx.Graph, ax: Axes, title: str | None = None, graph: bool | None = N
                 zorder=2,
             )
             pos[b] = ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)
+            node_sizes[b] = dot_s
     if graph:
         for u, v in g.edges:
             if u in pos and v in pos:
                 ax.plot(*zip(pos[u], pos[v], strict=True), color="gray", lw=0.7, zorder=1)
         xs, ys = zip(*pos.values(), strict=True) if pos else ((), ())
-        ax.scatter(xs, ys, s=12, color="dimgray", zorder=3)
+        sizes = [node_sizes[n] for n in pos]
+        ax.scatter(xs, ys, s=sizes, color="dimgray", zorder=3)
     _legend(ax, graph)
     _light_axes(ax)
     ax.set_aspect("equal")
@@ -152,5 +179,5 @@ def save(g: nx.Graph, path: Path, title: str | None = None, graph: bool | None =
     fig = Figure(figsize=(7, 6))
     draw(g, fig.subplots(), title, graph)
     path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(path, dpi=120, bbox_inches="tight")
+    fig.savefig(path, dpi=150, bbox_inches="tight")
     return path

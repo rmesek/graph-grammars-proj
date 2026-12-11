@@ -42,9 +42,14 @@ def from_triangles(
         raise ValueError("start_id must be >= 0")
     if refinement is not None and len(refinement) != len(tris):
         raise ValueError("refinement must have the same length as tris")
+    for p in points:
+        if not _is_point(p):
+            raise ValueError(f"point coordinates must be finite numbers, got {p!r}")
     g = nx.Graph(next_id=start_id)
     sides: dict[frozenset[int], list[Bond]] = {}
     for k, tri in enumerate(tris):
+        if len(set(tri)) != 3:
+            raise ValueError("triangle must have three distinct vertex indices")
         pts = [points[v] for v in tri]
         ref = refinement[k] if refinement is not None else _longest(pts)
         if ref not in INDICES:
@@ -110,26 +115,29 @@ def is_compatible(g: nx.Graph) -> bool:
             if len(owners) != 1 or len(others) > 1 or len(g[n]) != len(owners) + len(others):
                 return False
             if (
-                d.get("index") not in INDICES
-                or d.get("RE") not in (0, 1)
-                or d.get("B") not in (0, 1)
-                or d.get("BR") not in (0, 1)
+                not _is_index(d.get("index"))
+                or not _is_bit(d.get("RE"))
+                or not _is_bit(d.get("B"))
+                or not _is_bit(d.get("BR"))
             ):
                 return False
             bond_nodes.append(n)
         elif label == T:
-            if d.get("R") not in (0, 1) or not all(k in d for k in ("P1", "P2", "P3")):
+            if not _is_bit(d.get("R")) or not all(_is_point(d.get(k)) for k in ("P1", "P2", "P3")):
                 return False
         else:
             return False
 
-    for t in triangles(g):
+    tris = triangles(g)
+    if not tris:
+        return False
+    for t in tris:
         bs = bonds(g, t)
         if len(g[t]) != 3 or [g.nodes[b]["index"] for b in bs] != list(INDICES):
             return False
         if sum(g.nodes[b]["RE"] for b in bs) != 1:
             return False
-        if _area(vertices(g, t)) <= 0:
+        if not (_area(vertices(g, t)) > 0):
             return False
 
     sides: dict[frozenset[Point], list[Bond]] = {}
@@ -146,7 +154,7 @@ def is_compatible(g: nx.Graph) -> bool:
             u, v = side(g, b0)
             p0 = vertices(g, owner(g, b0))[g.nodes[b0]["index"] - 1]
             p1 = vertices(g, owner(g, b1))[g.nodes[b1]["index"] - 1]
-            if _cross(u, v, p0) * _cross(u, v, p1) >= 0:
+            if not (_cross(u, v, p0) * _cross(u, v, p1) < 0):
                 return False
         elif len(edge_bonds) == 1:
             (b0,) = edge_bonds
@@ -160,6 +168,24 @@ def is_compatible(g: nx.Graph) -> bool:
 
     # Any hanging node on an edge leaves that edge and its sub-edges unmatched (B == 1).
     return not any(_on_open_segment(p, u, v) for u, v in boundary_edges for p in boundary_pts)
+
+
+def _is_bit(v: object) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool) and v in (0, 1)
+
+
+def _is_index(v: object) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool) and v in INDICES
+
+
+def _is_point(v: object) -> bool:
+    return (
+        isinstance(v, tuple)
+        and len(v) == 2
+        and all(
+            isinstance(c, (int, float)) and not isinstance(c, bool) and math.isfinite(c) for c in v
+        )
+    )
 
 
 def _longest(pts: Sequence[Point]) -> int:

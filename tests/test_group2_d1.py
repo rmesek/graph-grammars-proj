@@ -8,6 +8,8 @@ from nvb import graph as cg
 from nvb import mesh
 from nvb.cli import app
 from nvb.derivations.group2 import derivation1_mesh
+from nvb.productions.base import Step
+from nvb.refine import refine_triangle
 
 
 def _area(g: nx.Graph, t: int) -> float:
@@ -82,3 +84,54 @@ def test_cli_draws_group2_d1_initial_mesh(tmp_path):
     res = CliRunner().invoke(app, ["draw", "--mesh", "group2-d1", "-o", str(out)])
     assert res.exit_code == 0, res.output
     assert out.read_bytes().startswith(b"\x89PNG")
+
+
+def test_derivation1_matches_slide_10_step_by_step():
+    g = derivation1_mesh()
+    steps: list[Step] = []
+
+    def record(cur: nx.Graph, step: Step) -> None:
+        steps.append(step)
+        assert mesh.is_compatible(cur)
+
+    assert refine_triangle(g, 7, on_step=record) == ["P0", "P1", "P2", "P3", "P3"]
+    assert steps == [
+        Step("P0", (7,)),
+        Step("P1", (7,)),
+        Step("P2", (7, 1)),
+        Step("P3", (1, 2), (8, 9, 10, 11)),
+        Step("P3", (7, 9), (12, 13, 14, 15)),
+    ]
+    assert sorted(cg.triangles(g)) == [3, 4, 5, 6, 8, 10, 11, 12, 13, 14, 15]
+    assert g.graph["next_id"] == 16
+    assert all(g.nodes[t]["R"] == 0 for t in cg.triangles(g))
+    assert all(g.nodes[b]["BR"] == 0 for t in cg.triangles(g) for b in cg.bonds(g, t))
+    assert sum(_area(g, t) for t in cg.triangles(g)) == pytest.approx(13.645)
+
+
+def test_cli_runs_group2_d1_derivation_and_saves_steps(tmp_path):
+    steps_dir = tmp_path / "steps"
+    res = CliRunner().invoke(
+        app,
+        [
+            "refine",
+            "--mesh",
+            "group2-d1",
+            "--at",
+            "7",
+            "--steps-dir",
+            str(steps_dir),
+            "-o",
+            str(tmp_path / "final.png"),
+        ],
+    )
+    assert res.exit_code == 0, res.output
+    assert "triangles: 7 -> 11 (P0=1, P1=1, P2=1, P3=2)" in res.output
+    assert sorted(p.name for p in steps_dir.iterdir()) == [
+        "00_init.png",
+        "01_P0_T7.png",
+        "02_P1_T7.png",
+        "03_P2_T7_T1.png",
+        "04_P3_T1_T2.png",
+        "05_P3_T7_T9.png",
+    ]

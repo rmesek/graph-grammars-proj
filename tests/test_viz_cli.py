@@ -144,7 +144,7 @@ def test_cli_apply_stops_with_nonzero_exit_on_no_match(tmp_path):
     )
     assert res.exit_code == 1
     assert "P0: no match (at T0)" in res.output
-    assert "P1@4" not in res.output
+    assert res.output.count("P1: applied") == 1
     assert not out.exists()
 
 
@@ -177,3 +177,51 @@ def test_cli_steps_dir_clears_stale_step_pngs_only(tmp_path):
         "01_P0_T1.png",
         "keep.png",
     ]
+
+
+def test_cli_rejects_invalid_output_and_steps_dir_paths(tmp_path):
+    runner = CliRunner()
+    regular_file = tmp_path / "file.txt"
+    regular_file.write_text("x")
+
+    err_dir = runner.invoke(app, ["draw", "-o", str(tmp_path)])
+    assert err_dir.exit_code != 0
+    assert "directory" in err_dir.output
+
+    err_steps = runner.invoke(
+        app,
+        ["refine", "--at", "0", "--steps-dir", str(regular_file), "-o", str(tmp_path / "x.png")],
+    )
+    assert err_steps.exit_code != 0
+    assert "directory" in err_steps.output
+
+
+def test_viz_scales_labels_and_markers_for_small_deeply_refined_triangles():
+    from nvb.refine import refine_triangle
+
+    g = mesh.square(1)
+    refine_triangle(g, 0)
+    refine_triangle(g, 4)
+    refine_triangle(g, 8)
+    ax = viz.draw(g, Figure().subplots())
+    sizes = [float(t.get_fontsize()) for t in ax.texts]
+    assert len(sizes) == len(cg.triangles(g))
+    assert min(sizes) < max(sizes) <= 7.0
+
+
+def test_derivations_reject_duplicate_mesh_name(monkeypatch):
+    from types import SimpleNamespace
+
+    from nvb import derivations
+
+    mod_a = SimpleNamespace(MESHES={"dup": lambda _n=1: mesh.square(1)})
+    mod_b = SimpleNamespace(MESHES={"dup": lambda _n=1: mesh.square(1)})
+    fake_mods = [SimpleNamespace(name="a"), SimpleNamespace(name="b")]
+    monkeypatch.setattr(derivations.pkgutil, "iter_modules", lambda _p: fake_mods)
+    monkeypatch.setattr(
+        derivations.importlib,
+        "import_module",
+        lambda name: mod_a if name.endswith(".a") else mod_b,
+    )
+    with pytest.raises(ValueError, match="duplicate derivation mesh name"):
+        derivations.load_meshes()

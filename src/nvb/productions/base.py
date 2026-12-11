@@ -13,7 +13,7 @@ from typing import ClassVar, NamedTuple, overload
 import networkx as nx
 from networkx.algorithms.isomorphism import GraphMatcher
 
-from nvb.graph import BOND, INDICES, Bond, T, triangles
+from nvb.graph import BOND, INDICES, Bond, T
 
 
 class Match(dict[int | Bond, int | Bond]):
@@ -65,7 +65,9 @@ class Production(ABC):
     def __init_subclass__(cls, **kwargs: object) -> None:
         super().__init_subclass__(**kwargs)
         if "lhs" in cls.__dict__:
-            cls._radius = nx.diameter(cls.lhs) if nx.is_connected(cls.lhs) else None
+            cls._radius = (
+                nx.diameter(cls.lhs) if len(cls.lhs) and nx.is_connected(cls.lhs) else None
+            )
 
     def predicate(self, g: nx.Graph, m: Match) -> bool:
         """Applicability predicate on attributes of the matched host nodes."""
@@ -100,7 +102,17 @@ class Production(ABC):
         """Apply to the first match and return a ``Step`` with matched and newly created ids."""
         if (m := next(self.matches(g, at), None)) is None:
             return None
-        before = set(triangles(g))
+        next_id = g.graph.get("next_id", 0)
+        first_free = next_id
+        while first_free in g:
+            first_free += 1
+        n_before = g.number_of_nodes()
         self.transform(g, m)
-        created = tuple(sorted(set(triangles(g)) - before))
+        new_next = g.graph.get("next_id", next_id)
+        if g.number_of_nodes() == n_before and new_next == next_id:
+            created: tuple[int, ...] = ()
+        else:
+            created = tuple(
+                t for t in range(first_free, new_next) if t in g and g.nodes[t].get("label") == T
+            )
         return Step(self.name, m.triangles, created)
