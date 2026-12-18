@@ -130,3 +130,6 @@ każdy pisze wyłącznie we własnej sekcji (brak konfliktów przy merge'u).
   (`uv run nvb refine --mesh group2-d2 --at 0 --at 7 --at 12 --steps-dir out/group2-d2`, 15 kroków
   produkcji, 6 → 16 trójkątów do generacji `g=4`) oraz pełne testy krok po kroku
   `tests/test_group2_d2.py` (porównanie każdego z 15 grafów pośrednich przez `nx.utils.graphs_equal`).
+- 2026-12-18 — raport **GRUPA2 - Zadanie 2** w `reports/group2-d2/` (LaTeX + PDF; obrazki z
+  `nvb refine --mesh group2-d2 --at 0 --at 7 --at 12 --steps-dir reports/group2-d2/steps`, PDF:
+  `tectonic raport_g2_zadanie2.tex` w tym katalogu).

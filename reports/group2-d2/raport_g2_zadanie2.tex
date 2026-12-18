@@ -1,0 +1,127 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{fontspec}
+\usepackage[polish]{babel}
+\usepackage[margin=2cm]{geometry}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{subcaption}
+
+\lstset{language=Python, basicstyle=\ttfamily\small, keywordstyle=\color{blue!60!black},
+  commentstyle=\color{gray}, frame=single, framerule=0.3pt, columns=fullflexible,
+  showstringspaces=false, extendedchars=true,
+  literate={ą}{{\k{a}}}1 {ę}{{\k{e}}}1 {ł}{{\l{}}}1 {ń}{{\'n}}1 {ó}{{\'o}}1
+    {ś}{{\'s}}1 {ć}{{\'c}}1 {ż}{{\.z}}1 {ź}{{\'z}}1}
+\captionsetup{font=small}
+
+\newcommand{\pair}[3]{%
+\begin{figure}[H]
+\centering
+\begin{subfigure}{0.49\textwidth}\includegraphics[width=\linewidth]{steps/#1}\end{subfigure}
+\begin{subfigure}{0.49\textwidth}\includegraphics[width=\linewidth]{steps/#2}\end{subfigure}
+\caption{#3}
+\end{figure}}
+
+\title{Część 2 -- Grupa 2, Zadanie 2}
+\author{Robert Mesek, Dawid Mularczyk}
+\date{}
+
+\begin{document}
+\maketitle
+
+\section{Wywód}
+
+Siatka startowa jest zbudowana na podstawie treści zadania. Wykonujemy trzy adaptacje po kolei: T0, T7, T12,
+wskazując trójkąty (\texttt{--at}), a same produkcje wykonuje sterownik.
+
+\begin{lstlisting}[language=bash]
+uv run nvb refine --mesh group2-d2 --at 0 --at 7 --at 12 \
+  --steps-dir reports/group2-d2/steps
+\end{lstlisting}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{clll}
+\toprule
+Krok & Produkcja & Stos & Co się dzieje \\
+\midrule
+\multicolumn{4}{l}{\textit{Adaptacja 1: refine(T0)}} \\
+1 & P0(T0) & -- & T0 oznaczony do złamania \\
+2 & P1(T0) & -- & RE trójkąta T0 oznaczony do złamania \\
+3 & P4(T0) & [T0] & RE T0 leży na brzegu $\to$ T6, T7 \\
+\midrule
+\multicolumn{4}{l}{\textit{Adaptacja 2: refine(T7)}} \\
+4 & P0(T7) & -- & T7 oznaczony do złamania \\
+5 & P1(T7) & -- & RE T7 oznaczony do złamania \\
+6 & P2(T7, T1) & [T7] & RE T7 nie jest RE T1, więc najpierw łamiemy T1 \\
+7 & P3(T1, T2) & [T7, T1] & T1 i T2 mają wspólny RE $\to$ T8--T11 \\
+8 & P3(T7, T9) & [T7] & T7 i T9 mają wspólny RE $\to$ T12--T15 \\
+\midrule
+\multicolumn{4}{l}{\textit{Adaptacja 3: refine(T12)}} \\
+9 & P0(T12) & -- & T12 oznaczony do złamania \\
+10 & P1(T12) & -- & RE T12 oznaczony do złamania \\
+11 & P2(T12, T6) & [T12] & RE T12 nie jest RE T6, idziemy do T6 \\
+12 & P2(T6, T5) & [T12, T6] & RE T6 nie jest RE T5, idziemy do T5 \\
+13 & P4(T5) & [T12, T6, T5] & RE T5 leży na brzegu $\to$ T16, T17 \\
+14 & P3(T6, T16) & [T12, T6] & T6 i T16 mają wspólny RE $\to$ T18--T21 \\
+15 & P3(T12, T18) & [T12] & T12 i T18 mają wspólny RE $\to$ T22--T25 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Numeracja trójkątów po bisekcji różni się od prezentacji, ale nie wpływa to na poprawność wyników, 
+a wizualizacja poniżej zgadza się z tą z przykładu.
+
+\newpage
+\section{Sterownik}
+
+Funkcja \texttt{refine\_triangle(g, t)} jest wywoływana raz na każdą adaptację
+w kolejności z wejścia \texttt{--at}. Wykonuje ona P0 i P1 na \texttt{t}, kładzie \texttt{t} na stos, potem:
+
+\medskip
+
+\noindent\begin{minipage}{\linewidth}
+\begin{lstlisting}
+stack = [t]
+seen = {t}
+while stack:
+    cur = stack[-1]
+    if _apply(_P4, g, cur, on_step):
+        stack.pop()
+    elif _apply(_P3, g, cur, on_step):
+        stack.pop()
+    else:
+        nxt = _re_neighbour(g, cur)   # triangle opposite the peak of cur
+        if nxt is None or nxt in seen or not _apply(_P2, g, cur, on_step):
+            ...                       # roll back R/BR, raise error
+        stack.append(nxt)
+        seen.add(nxt)
+\end{lstlisting}
+\end{minipage}
+
+\paragraph{Kolejność.} Zdejmujemy trójkąt z wierzchu stosu i próbujemy przeprowadzić bisekcję, najpierw
+próbując zastosować P4, potem P3. P2 zastosujemy, gdy żadne nie pasuje. P2 odkłada na stos sąsiada, który jest cięty
+przed trójkątem, który go oznaczył. Finalnie trójkąt zostanie przecięty dopiero, gdy jego RE będzie leżeć na brzegu 
+albo jest RE sąsiada. Zapobiega to powstawaniu wiszących wierzchołków.
+
+\paragraph{Miejsce.} Dopasowanie LHS dla \texttt{at=cur} jest szukane tylko wokół trójkąta z wierzchu stosu. Kolejne predykaty wybierają bok 
+zgodnie z zasadami, gdzie P2 wymaga \texttt{BR=1} na wspólnym boku, P3 wspólnego RE obu trójkątów, P4 RE z \texttt{B=1}.
+
+\paragraph{Błąd.} Błąd \texttt{ValueError} jest zgłaszany przez sterownik gdy wystąpi cykl w łańcuchu \texttt{nxt in seen} 
+albo nie znajdziemy brakującej produkcji. Ustawione \texttt{R} i \texttt{BR} są cofane.
+
+\section{Wizualizacja}
+
+\pair{00_init.png}{01_P0_T0.png}{Siatka startowa i P0(T0).}
+\pair{02_P1_T0.png}{03_P4_T0.png}{P1(T0) i P4(T0). Wynik jak na str.~1 PDF.}
+\pair{04_P0_T7.png}{05_P1_T7.png}{P0(T7) i P1(T7).}
+\pair{06_P2_T7_T1.png}{07_P3_T1_T2.png}{P2(T7, T1) i P3(T1, T2), str.~2--3 PDF.}
+\pair{08_P3_T7_T9.png}{09_P0_T12.png}{P3(T7, T9), str.~4 PDF, i P0(T12).}
+\pair{10_P1_T12.png}{11_P2_T12_T6.png}{P1(T12) i P2(T12, T6).}
+\pair{12_P2_T6_T5.png}{13_P4_T5.png}{P2(T6, T5) i P4(T5), str.~5--6 PDF.}
+\pair{14_P3_T6_T16.png}{15_P3_T12_T18.png}{P3(T6, T16) i P3(T12, T18), str.~7--8 PDF.}
+
+\end{document}
