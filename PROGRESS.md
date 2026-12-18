@@ -48,6 +48,8 @@ każdy pisze wyłącznie we własnej sekcji (brak konfliktów przy merge'u).
   wypisywanie kroków bez `--steps-dir` i tytuły bez `n=1` dla siatek wywodów w `cli.py`; testy
   regresyjne (`test_group2_d1`, `test_refine`, `test_viz_cli`, `test_p3`) i aktualizacja dokumentacji.
 
+- 2026-12-18 — dodanie prezentacji ze specyfikacją Zadania 3 (`docs/NewestVertex_part2Zadanie3.pdf`).
+
 ## #2 P0
 
 - 2026-11-20 — `P0(criterion)` (domyślnie każdy trójkąt + kotwica `--at`; `contains(p)` =
@@ -99,8 +101,6 @@ każdy pisze wyłącznie we własnej sekcji (brak konfliktów przy merge'u).
   walidacja zgodności siatki (`is_compatible`) w `nvb refine` (dopuszczająca częściowo
   podzielone acykliczne siatki startowe), powtarzalne `--at` oraz czytelna obsługa błędów
   wywodu (`exit 1`).
-
-## #8 Notebook
 
 ## Część 2 — Grupa 1
 
