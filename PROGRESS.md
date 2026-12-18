@@ -109,6 +109,12 @@ każdy pisze wyłącznie we własnej sekcji (brak konfliktów przy merge'u).
   (`uv run nvb refine --mesh group1-d1 --at 5 --steps-dir out/group1-d1`), testy
   `tests/test_group1_d1.py` porównujące każdy graf pośredni ze slajdem (ID, krawędzie, atrybuty,
   współrzędne). `P3` numeruje dzieci od rodzica z mniejszym ID, jak na slajdach 9–11.
+- 2026-12-18 — wywód 2 (`docs/GRUPA1_Zadanie2.pdf`): siatka startowa `group1-d2` (T0–T7 wokół
+  środka), trzy adaptacje sterownikiem: T0, T9, T16
+  (`uv run nvb refine --mesh group1-d2 --at 0 --at 9 --at 16 --steps-dir out/group1-d2`); testy
+  `tests/test_group1_d2.py` sprawdzają kroki i siatkę po każdej adaptacji. Produkcje i miejsca jak
+  w PDF-ie; numery 8 trójkątów (T12–T15, T22–T25) są zamienione parami, bo `P3` numeruje dzieci od
+  rodzica z mniejszym ID, a w PDF-ie bywa odwrotnie.
 
 ## Część 2 — Grupa 2
 
