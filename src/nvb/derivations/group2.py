@@ -1,4 +1,4 @@
-"""Group 2 derivations from ``docs/NewestVertex_part2.pdf`` (slide 10)."""
+"""Group 2 derivations (``NewestVertex_part2.pdf`` slide 10 & ``GRUPA2_Zadanie2.pdf``)."""
 
 import networkx as nx
 
@@ -39,6 +39,41 @@ def derivation1_mesh() -> nx.Graph:
     return from_triangles(points, tris, refinement=[1] * len(tris), start_id=1)
 
 
+def derivation2_mesh() -> nx.Graph:
+    """Initial 6-triangle mesh (T0..T5) for Group 2, Task 2 (``docs/GRUPA2_Zadanie2.pdf``).
+
+    Six-sector star around ``O = (0, 0)`` with all triangles at generation ``g = 1``:
+    ``T0`` and ``T5`` have boundary refinement edges; ``(T1, T2)`` and ``(T3, T4)`` are
+    mutual mates. Running ``refine`` with ``--at 0 --at 7 --at 12`` reproduces all three
+    adaptations from the PDF (15 production steps; ``T12`` corresponds to PDF ``T13``
+    due to ``graph.bisect()`` sibling order).
+    """
+    # Coordinates extracted from page 1 of docs/GRUPA2_Zadanie2.pdf, centered at O and
+    # normalized to average radius 2.0.
+    points: list[Point] = [
+        (0.0, 0.0),  # 0: O (center)
+        (-1.28, 1.29),  # 1: A (top-left)
+        (0.66, 2.08),  # 2: B (top-right)
+        (2.08, 0.68),  # 3: D (right)
+        (1.89, -1.19),  # 4: E (bottom-right)
+        (-0.20, -1.57),  # 5: F (bottom)
+        (-1.94, -0.49),  # 6: G (left)
+    ]
+    # Bond 1 (opposite P1) is the refinement edge (RE) of every triangle:
+    # T0 has boundary D-B; T1, T2 share A-O (mates); T3, T4 share F-O (mates);
+    # T5 has boundary D-E.
+    tris = [
+        (0, 3, 2),  # T0: (O, D, B), RE = D-B (boundary)
+        (2, 1, 0),  # T1: (B, A, O), RE = A-O
+        (6, 1, 0),  # T2: (G, A, O), RE = A-O
+        (6, 5, 0),  # T3: (G, F, O), RE = F-O
+        (4, 5, 0),  # T4: (E, F, O), RE = F-O
+        (0, 3, 4),  # T5: (O, D, E), RE = D-E (boundary)
+    ]
+    return from_triangles(points, tris, refinement=[1] * len(tris), start_id=0)
+
+
 MESHES = {
     "group2-d1": lambda _n=1: derivation1_mesh(),
+    "group2-d2": lambda _n=1: derivation2_mesh(),
 }

@@ -119,3 +119,8 @@ każdy pisze wyłącznie we własnej sekcji (brak konfliktów przy merge'u).
 - 2026-12-11 — katalog `reports/` na raporty: raport P0 (`reports/p0/`), raport P2 (`reports/p2/`) i raport GRUPA2 - Wywód1
   (`reports/group2-d1/`, LaTeX + PDF; obrazki z `nvb refine --mesh group2-d1 --at 7 --steps-dir
   reports/group2-d1/steps`, PDF: `tectonic raport_g2_wywod1.tex` w tym katalogu).
+- 2026-12-18 — **GRUPA2 - Zadanie 2** (`docs/GRUPA2_Zadanie2.pdf`): siatka startowa `group2-d2`
+  (`T0..T5`) w `src/nvb/derivations/group2.py`, 3-etapowy wywód sterownikiem `RefineTriangle`
+  (`uv run nvb refine --mesh group2-d2 --at 0 --at 7 --at 12 --steps-dir out/group2-d2`, 15 kroków
+  produkcji, 6 → 16 trójkątów do generacji `g=4`) oraz pełne testy krok po kroku
+  `tests/test_group2_d2.py` (porównanie każdego z 15 grafów pośrednich przez `nx.utils.graphs_equal`).
